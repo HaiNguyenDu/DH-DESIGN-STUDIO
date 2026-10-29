@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "code": "S08",
+  "name": "Kết quả",
+  "section": "theory",
+  "device": "android-medium",
+  "purpose": "Xem điểm và đi ôn câu sai",
+  "primaryAction": "Ôn câu sai",
+  "status": "draft",
+  "owner": "designer-theory",
+  "order": 80,
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

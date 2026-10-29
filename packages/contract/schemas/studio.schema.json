@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "theme": {
+      "type": "string",
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ]
+    },
+    "ports": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "app",
+        "frames"
+      ],
+      "additionalProperties": false
+    },
+    "workspaceOrder": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "reviewerMayApprove": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "reviewerMayApprove"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "theme",
+    "ports",
+    "workspaceOrder",
+    "permissions"
+  ],
+  "additionalProperties": false
+}

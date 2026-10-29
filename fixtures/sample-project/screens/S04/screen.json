@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "code": "S04",
+  "name": "Chủ đề lý thuyết",
+  "section": "theory",
+  "device": "android-medium",
+  "purpose": "Chọn chủ đề để ôn",
+  "primaryAction": "Chọn một chủ đề",
+  "status": "draft",
+  "owner": "designer-theory",
+  "order": 40,
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

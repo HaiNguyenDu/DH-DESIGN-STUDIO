@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S08 · Kết quả</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+</head>
+<body>
+  <main class="frame" data-node="S08" data-role="Frame">
+    <div class="c-status-bar" data-node="S08.statusBar" data-role="System/StatusBar"></div>
+
+    <header class="c-top-bar" data-node="S08.topBar" data-role="TopBar">
+      <span class="t-title-sm" data-node="S08.title">Kết quả</span>
+      <span data-node="S08.spacer"></span>
+    </header>
+
+    <section class="scroll" data-node="S08.body">
+      <div class="c-page" data-node="S08.content">
+        <div class="c-card c-card--accent" data-node="S08.scoreCard" data-role="Card/Score">
+          <span class="t-caption c-accent" data-node="S08.scoreLabel">Điểm của bạn</span>
+          <span class="t-title-lg" data-node="S08.score"><span data-node="S08.scoreValue" data-fixture="exam.score">28</span> / <span data-node="S08.questionTotal" data-fixture="exam.questions">30</span></span>
+        </div>
+        <div class="c-banner c-banner--success" data-node="S08.verdict" data-role="Banner/Success"><span class="t-title-sm" data-node="S08.verdictTitle">Đạt</span><span class="t-caption" data-node="S08.verdictText">Điểm đạt là <span data-node="S08.passScore" data-fixture="exam.passScore">27</span> câu đúng.</span></div>
+      </div>
+    </section>
+
+    <footer class="c-bottom-actions" data-node="S08.actions">
+      <button class="c-button c-button--primary t-title-sm" data-node="S08.review" data-role="Button/Primary" data-nav="S05">Ôn câu sai</button>
+      <button class="c-button c-button--ghost t-title-sm" data-node="S08.home" data-role="Button/Ghost" data-nav="S03">Về trang chủ</button>
+    </footer>
+
+    <div class="c-gesture-bar" data-node="S08.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

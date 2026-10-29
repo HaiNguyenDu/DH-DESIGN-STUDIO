@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "frame": "S07",
+  "frameVersion": "891854d06669",
+  "reviewer": "reviewer-theory",
+  "scores": {
+    "hierarchy": 4,
+    "layout": 3,
+    "consistency": 4,
+    "antiAi": 5,
+    "specUx": 3,
+    "accessibility": 4,
+    "realism": 3,
+    "polish": 3
+  },
+  "verdict": "REVISE",
+  "fixes": [
+    {
+      "id": "F1",
+      "severity": "blocker",
+      "node": "S07.timer",
+      "problem": "Đồng hồ dùng màu đỏ khi còn 14 phút, gây hoảng không cần thiết",
+      "proposal": "Màu text.secondary; chỉ đổi sang error.text khi còn dưới 2 phút, kèm chữ \"Sắp hết giờ\"",
+      "status": "open"
+    }
+  ],
+  "notes": "Thứ bậc tốt, vùng ngón cái đúng"
+}

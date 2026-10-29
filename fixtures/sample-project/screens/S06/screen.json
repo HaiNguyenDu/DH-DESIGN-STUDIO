@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "code": "S06",
+  "name": "Thi thử",
+  "section": "theory",
+  "device": "android-medium",
+  "purpose": "Xem quy định của đề thi thử trước khi bắt đầu",
+  "primaryAction": "Bắt đầu thi",
+  "status": "draft",
+  "owner": "designer-theory",
+  "order": 60,
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@studio/frame-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Script chèn vào mọi frame khi hiển thị",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "scripts": {
+    "build": "esbuild src/runtime/main.ts --bundle --minify --format=iife --target=es2020 --outfile=dist/runtime.js"
+  }
+}

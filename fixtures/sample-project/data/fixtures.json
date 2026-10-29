@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "user": {
+    "name": "Minh Anh",
+    "licenseClass": "B",
+    "examDate": "2026-12-12"
+  },
+  "progress": {
+    "theoryDone": 412,
+    "theoryTotal": 600,
+    "streakDays": 9
+  },
+  "exam": {
+    "questions": 30,
+    "minutes": 20,
+    "passScore": 27,
+    "timeLeft": "14:32",
+    "score": 28
+  }
+}

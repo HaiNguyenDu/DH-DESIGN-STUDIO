@@ -1,0 +1,9 @@
+node_modules
+dist
+.tsbuild
+*.tsbuildinfo
+fixtures/perf-project
+.studio
+playwright-report
+test-results
+.e2e-home

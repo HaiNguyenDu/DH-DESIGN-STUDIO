@@ -1,0 +1,499 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$description": {
+      "type": "string"
+    },
+    "$extensions": {
+      "type": "object",
+      "properties": {
+        "studio.contract": {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            }
+          },
+          "required": [
+            "schemaVersion"
+          ],
+          "additionalProperties": false
+        },
+        "studio.pairs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fg": {
+                "type": "string",
+                "pattern": "^\\{[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*\\}$"
+              },
+              "bg": {
+                "type": "string",
+                "pattern": "^\\{[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*\\}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "large-text",
+                  "ui"
+                ]
+              }
+            },
+            "required": [
+              "fg",
+              "bg",
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "studio.contract"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  "required": [
+    "$extensions"
+  ],
+  "additionalProperties": {
+    "description": "Token (đủ $type và $value) hoặc group con (object chứa token/group)",
+    "anyOf": [
+      {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "$type": {
+                "type": "string",
+                "const": "color"
+              },
+              "$value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "colorSpace": {
+                        "type": "string",
+                        "const": "srgb"
+                      },
+                      "components": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      "alpha": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "hex": {
+                        "type": "string",
+                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                      }
+                    },
+                    "required": [
+                      "colorSpace",
+                      "components",
+                      "hex"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\{[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*\\}$"
+                  }
+                ]
+              },
+              "$description": {
+                "type": "string"
+              },
+              "$deprecated": {
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "$extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "$type",
+              "$value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "$type": {
+                "type": "string",
+                "const": "dimension"
+              },
+              "$value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "const": "px"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\{[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*\\}$"
+                  }
+                ]
+              },
+              "$description": {
+                "type": "string"
+              },
+              "$deprecated": {
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "$extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "$type",
+              "$value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "$type": {
+                "type": "string",
+                "const": "shadow"
+              },
+              "$value": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "color": {
+                          "type": "object",
+                          "properties": {
+                            "colorSpace": {
+                              "type": "string",
+                              "const": "srgb"
+                            },
+                            "components": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                }
+                              ],
+                              "items": false,
+                              "minItems": 3,
+                              "maxItems": 3
+                            },
+                            "alpha": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "hex": {
+                              "type": "string",
+                              "pattern": "^#[0-9A-Fa-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "colorSpace",
+                            "components",
+                            "hex"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "offsetX": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "const": "px"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "offsetY": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "const": "px"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "blur": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "const": "px"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "spread": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "const": "px"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "inset": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "color",
+                        "offsetX",
+                        "offsetY",
+                        "blur",
+                        "spread"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\{[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*\\}$"
+                  }
+                ]
+              },
+              "$description": {
+                "type": "string"
+              },
+              "$deprecated": {
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "$extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "$type",
+              "$value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "$type": {
+                "type": "string",
+                "const": "typography"
+              },
+              "$value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "fontFamily": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        ]
+                      },
+                      "fontSize": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "const": "px"
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "unit"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "fontWeight": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "letterSpacing": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "const": "px"
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "unit"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "lineHeight": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "fontFamily",
+                      "fontSize",
+                      "fontWeight",
+                      "letterSpacing",
+                      "lineHeight"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\{[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*\\}$"
+                  }
+                ]
+              },
+              "$description": {
+                "type": "string"
+              },
+              "$deprecated": {
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "$extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "$type",
+              "$value"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      {
+        "type": "object",
+        "description": "Group: mỗi khoá là token hoặc group con"
+      }
+    ]
+  }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S03 · Trang chủ</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+  <link rel="stylesheet" href="screen.css">
+</head>
+<body>
+  <main class="frame" data-node="S03" data-role="Frame">
+    <div class="c-status-bar" data-node="S03.statusBar" data-role="System/StatusBar"></div>
+
+    <header class="c-top-bar" data-node="S03.topBar" data-role="TopBar">
+      <span class="t-title-sm" data-node="S03.title">Trang chủ</span>
+      <span data-node="S03.spacer"></span>
+    </header>
+
+    <section class="scroll" data-node="S03.body">
+      <div class="c-page" data-node="S03.content">
+        <h1 class="t-title-lg" data-node="S03.greeting">Chào <span data-node="S03.userName" data-fixture="user.name">Minh Anh</span></h1>
+        <div class="c-card c-card--accent" data-node="S03.progressCard" data-role="Card/Progress">
+          <span class="t-caption c-accent" data-node="S03.progressLabel">Tiến độ lý thuyết</span>
+          <span class="t-title-lg" data-node="S03.progressValue"><span data-node="S03.theoryDone" data-fixture="progress.theoryDone">412</span> / <span data-node="S03.theoryTotal" data-fixture="progress.theoryTotal">600</span> câu</span>
+          <div class="c-progress" data-node="S03.progressBar" data-role="ProgressBar"><div class="c-progress-fill c-progress-fill--theory" data-node="S03.progressFill"></div></div>
+        </div>
+        <div class="c-card" data-node="S03.streakCard" data-role="Card/Streak">
+          <span class="t-caption c-muted" data-node="S03.streakLabel">Chuỗi ngày học</span>
+          <span class="t-title-sm" data-node="S03.streakValue"><span data-node="S03.streakDays" data-fixture="progress.streakDays">9</span> ngày liên tiếp</span>
+        </div>
+        <button class="c-list-row" data-node="S03.topics" data-role="ListRow/Nav" data-nav="S04"><span class="t-title-sm" data-node="S03.topicsLabel">Chủ đề lý thuyết</span><span class="t-caption c-muted" data-node="S03.topicsHint">5 chủ đề</span></button>
+        <button class="c-list-row" data-node="S03.practical" data-role="ListRow/Nav" data-nav="S09"><span class="t-title-sm" data-node="S03.practicalLabel">Sa hình</span><span class="t-caption c-muted" data-node="S03.practicalHint">10 bài</span></button>
+      </div>
+    </section>
+
+    <footer class="c-bottom-actions" data-node="S03.actions">
+      <button class="c-button c-button--primary t-title-sm" data-node="S03.mockExam" data-role="Button/Primary" data-nav="S06">Thi thử</button>
+    </footer>
+
+    <div class="c-gesture-bar" data-node="S03.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

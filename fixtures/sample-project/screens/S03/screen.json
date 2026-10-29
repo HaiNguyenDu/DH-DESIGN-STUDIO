@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "code": "S03",
+  "name": "Trang chủ",
+  "section": "theory",
+  "device": "android-medium",
+  "purpose": "Xem tiến độ và đi tới các phần học",
+  "primaryAction": "Thi thử",
+  "status": "in-review",
+  "owner": "designer-theory",
+  "order": 30,
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

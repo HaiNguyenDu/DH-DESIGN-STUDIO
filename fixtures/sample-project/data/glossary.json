@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "terms": [
+    {
+      "use": "chuỗi ngày học",
+      "avoid": [
+        "streak",
+        "chuỗi streak"
+      ]
+    },
+    {
+      "use": "câu điểm liệt",
+      "avoid": [
+        "câu liệt",
+        "câu chết"
+      ]
+    }
+  ]
+}
