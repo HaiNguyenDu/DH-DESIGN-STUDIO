@@ -1,0 +1,15 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/contract" },
+    { "path": "packages/tokens" },
+    { "path": "packages/core" },
+    { "path": "packages/renderer" },
+    { "path": "packages/checks" },
+    { "path": "packages/frame-runtime" },
+    { "path": "packages/cli" },
+    { "path": "packages/ui" },
+    { "path": "apps/server" },
+    { "path": "apps/web" }
+  ]
+}

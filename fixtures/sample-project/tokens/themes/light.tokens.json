@@ -1,0 +1,101 @@
+{
+  "color": {
+    "bg": {
+      "canvas": {
+        "$type": "color",
+        "$value": "{color.neutral.100}"
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{color.neutral.0}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.neutral.200}"
+      }
+    },
+    "text": {
+      "primary": {
+        "$type": "color",
+        "$value": "{color.neutral.900}"
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "{color.neutral.600}"
+      },
+      "on-accent": {
+        "$type": "color",
+        "$value": "{color.neutral.0}"
+      }
+    },
+    "border": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.neutral.300}"
+      },
+      "strong": {
+        "$type": "color",
+        "$value": "{color.neutral.500}"
+      }
+    },
+    "accent": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.orange.600}"
+      },
+      "pressed": {
+        "$type": "color",
+        "$value": "{color.orange.700}"
+      },
+      "soft": {
+        "$type": "color",
+        "$value": "{color.orange.100}"
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{color.orange.700}"
+      }
+    },
+    "success": {
+      "fill": {
+        "$type": "color",
+        "$value": "{color.green.700}"
+      },
+      "icon": {
+        "$type": "color",
+        "$value": "{color.green.700}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.green.100}"
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{color.green.700}"
+      }
+    },
+    "error": {
+      "fill": {
+        "$type": "color",
+        "$value": "{color.red.700}"
+      },
+      "icon": {
+        "$type": "color",
+        "$value": "{color.red.700}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.red.100}"
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{color.red.700}"
+      }
+    }
+  },
+  "$extensions": {
+    "studio.contract": {
+      "schemaVersion": 1
+    }
+  }
+}

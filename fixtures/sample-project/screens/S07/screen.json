@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "code": "S07",
+  "name": "Làm bài thi",
+  "section": "theory",
+  "device": "android-medium",
+  "purpose": "Trả lời từng câu của đề thi thử trong thời gian giới hạn",
+  "primaryAction": "Chọn đáp án, rồi Câu tiếp",
+  "status": "changes-requested",
+  "owner": "designer-theory",
+  "order": 70,
+  "states": [
+    {
+      "id": "het-gio",
+      "name": "Hết giờ",
+      "file": "het-gio.html"
+    }
+  ],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [
+    {
+      "rule": "C-TOK-04",
+      "frame": "S07",
+      "node": "S07.timer",
+      "reason": "Đồng hồ cần cỡ số riêng, đã duyệt ở decisions.md R4",
+      "by": "lead",
+      "at": "2026-10-30T10:00:00+07:00"
+    }
+  ],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

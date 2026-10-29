@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "round": 1,
+  "status": "open",
+  "startedAt": "2026-10-30T09:00:00+07:00",
+  "frames": [
+    "S03",
+    "S07",
+    "S07@het-gio"
+  ],
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Hai nút ở đáy: nút chính ở trên, nút phụ dạng ghost ở dưới",
+      "scope": "app"
+    }
+  ]
+}

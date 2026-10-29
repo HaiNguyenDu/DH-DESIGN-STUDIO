@@ -1,0 +1,20 @@
+{
+  "name": "@studio/tokens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Token DTCG 2025.10 -> tokens.css, tokens.contrast.json, biến Figma",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@studio/contract": "*",
+    "zod": "^4.6.7"
+  }
+}

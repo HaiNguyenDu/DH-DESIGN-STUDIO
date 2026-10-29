@@ -1,0 +1,27 @@
+import { ConnectionProvider } from './api/connection.js';
+import { CanvasPage } from './canvas/CanvasPage.js';
+import { HomePage } from './pages/HomePage.js';
+import { TokensPage } from './pages/TokensPage.js';
+import { PaletteProvider } from './palette/PaletteProvider.js';
+import { useRoute } from './router.js';
+import { StudioThemeProvider } from './theme/StudioThemeProvider.js';
+
+function Routes() {
+  const route = useRoute();
+  // Trang mẫu token: `_` không hợp lệ trong slug nên không đụng workspace nào.
+  if (location.pathname === '/__tokens') return <TokensPage />;
+  if (route.name === 'project') return <CanvasPage key={`${route.workspace}/${route.project}`} workspace={route.workspace} project={route.project} search={route.search} />;
+  return <HomePage workspace={route.workspace} />;
+}
+
+export function App() {
+  return (
+    <StudioThemeProvider>
+      <ConnectionProvider>
+        <PaletteProvider>
+          <Routes />
+        </PaletteProvider>
+      </ConnectionProvider>
+    </StudioThemeProvider>
+  );
+}

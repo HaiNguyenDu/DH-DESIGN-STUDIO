@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "frame": "S03",
+  "frameVersion": "137765ce617b",
+  "reviewer": "reviewer-theory",
+  "scores": {
+    "hierarchy": 5,
+    "layout": 4,
+    "consistency": 4,
+    "antiAi": 4,
+    "specUx": 4,
+    "accessibility": 4,
+    "realism": 4,
+    "polish": 4
+  },
+  "verdict": "PASS",
+  "fixes": []
+}

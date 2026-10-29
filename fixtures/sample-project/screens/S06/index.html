@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S06 · Thi thử</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+</head>
+<body>
+  <main class="frame" data-node="S06" data-role="Frame">
+    <div class="c-status-bar" data-node="S06.statusBar" data-role="System/StatusBar"></div>
+
+    <header class="c-top-bar" data-node="S06.topBar" data-role="TopBar">
+      <button class="c-text-button t-body" data-node="S06.back" data-role="TextButton" data-nav="back">Quay lại</button>
+      <span class="t-title-sm" data-node="S06.title">Thi thử</span>
+      <span data-node="S06.spacer"></span>
+    </header>
+
+    <section class="scroll" data-node="S06.body">
+      <div class="c-page" data-node="S06.content">
+        <h1 class="t-title-lg" data-node="S06.heading">Thi thử một đề</h1>
+        <div class="c-card" data-node="S06.rules" data-role="Card/Info">
+          <span class="t-body" data-node="S06.questions"><span data-node="S06.questionCount" data-fixture="exam.questions">30</span> câu hỏi</span>
+          <span class="t-body" data-node="S06.minutes"><span data-node="S06.minuteCount" data-fixture="exam.minutes">20</span> phút</span>
+          <span class="t-body" data-node="S06.pass">Đạt từ <span data-node="S06.passScore" data-fixture="exam.passScore">27</span> câu đúng</span>
+        </div>
+        <p class="t-caption c-muted" data-node="S06.note">Làm sai một câu điểm liệt là không đạt.</p>
+      </div>
+    </section>
+
+    <footer class="c-bottom-actions" data-node="S06.actions">
+      <button class="c-button c-button--primary t-title-sm" data-node="S06.start" data-role="Button/Primary" data-nav="S07">Bắt đầu thi</button>
+    </footer>
+
+    <div class="c-gesture-bar" data-node="S06.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

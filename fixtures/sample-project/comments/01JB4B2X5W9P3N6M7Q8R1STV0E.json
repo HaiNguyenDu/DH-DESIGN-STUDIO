@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "01JB4B2X5W9P3N6M7Q8R1STV0E",
+  "project": "starnest/hoc-lai-o-to",
+  "frame": "S05@sai",
+  "frameVersion": "9928001a1697",
+  "anchor": {
+    "node": "S05.resultText",
+    "offset": {
+      "x": 0.3,
+      "y": 0.5
+    },
+    "framePoint": {
+      "x": 120,
+      "y": 700
+    }
+  },
+  "status": "open",
+  "createdBy": {
+    "kind": "human",
+    "name": "Hải"
+  },
+  "createdAt": "2026-10-29T11:00:00+07:00",
+  "messages": [
+    {
+      "id": "01JB4B2X5W9P3N6M7Q8R1STV0F",
+      "author": {
+        "kind": "human",
+        "name": "Hải"
+      },
+      "body": "Giải thích nên nêu điều luật liên quan",
+      "at": "2026-10-29T11:00:00+07:00"
+    }
+  ]
+}

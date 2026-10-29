@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "01M62P5C80D6A8V9GN9VNH8JNX",
+  "slug": "hoc-lai-o-to",
+  "name": "Học lái ô tô",
+  "workspace": "starnest",
+  "status": "active",
+  "platforms": [
+    "android"
+  ],
+  "devices": [
+    "android-medium"
+  ],
+  "defaultDevice": "android-medium",
+  "contentLanguage": "vi",
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "sections": [
+    {
+      "id": "onboarding",
+      "name": "Onboarding"
+    },
+    {
+      "id": "theory",
+      "name": "Lý thuyết"
+    },
+    {
+      "id": "practical",
+      "name": "Sa hình và đường trường"
+    }
+  ],
+  "coverFrame": "S03",
+  "createdAt": "2026-10-29T02:00:00.000Z",
+  "updatedAt": "2026-10-29T02:00:00.000Z"
+}

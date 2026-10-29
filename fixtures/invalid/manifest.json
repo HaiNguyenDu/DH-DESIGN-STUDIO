@@ -1,0 +1,25 @@
+[
+  {
+    "file": "screen-state-file-type/screens/S07/screen.json",
+    "schema": "screen",
+    "problem": "schema",
+    "issuePath": [
+      "states",
+      1,
+      "file"
+    ]
+  },
+  {
+    "file": "screen-broken-json/screens/S01/screen.json",
+    "schema": "screen",
+    "problem": "json"
+  },
+  {
+    "file": "project-themes-order/project.json",
+    "schema": "project",
+    "problem": "schema",
+    "issuePath": [
+      "themes"
+    ]
+  }
+]

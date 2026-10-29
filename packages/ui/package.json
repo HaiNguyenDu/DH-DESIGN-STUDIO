@@ -1,0 +1,16 @@
+{
+  "name": "@studio/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Component chrome c\u1ee7a Studio",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}
