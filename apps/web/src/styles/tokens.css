@@ -142,6 +142,20 @@
   --color-qr-fg: #000000;
 }
 
+:root, [data-app-theme="light"] {
+  --ov-accent: #5B45E8;
+  --ov-on-accent: #FFFFFF;
+  --ov-error: #B92B29;
+  --ov-on-error: #FFFFFF;
+}
+
+[data-app-theme="dark"] {
+  --ov-accent: #9D8CFF;
+  --ov-on-accent: #0C0C0F;
+  --ov-error: #FF6B66;
+  --ov-on-error: #0C0C0F;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;

@@ -1,15 +1,23 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CanvasSection } from '@studio/contract';
+import type { CommentStore } from '../comments/comment-store.js';
+import { CommentOverlay, type CommentOverlayProps } from '../comments/CommentOverlay.js';
 import { vi } from '../i18n/vi.js';
+import { InspectOverlay } from '../inspect/InspectOverlay.js';
+import type { InspectStore } from '../inspect/inspect-store.js';
+import { useInspectState } from '../inspect/useInspect.js';
 import { CameraStore } from './camera-store.js';
 import { fitBounds, reset100, screenToWorld, zoomAt, type Bounds, type Camera, type Size } from './camera.js';
-import { FrameLayer } from './FrameLayer.js';
+import { FrameLayer, type AnchorHit } from './FrameLayer.js';
 import type { FrameInfo } from './frame-info.js';
-import { attachCanvasInput, stepZoom, type PanState } from './gestures.js';
+import type { ForwardedInput } from './forward.js';
+import { attachCanvasInput, createCameraGestures, stepZoom, type CameraGestures, type PanState } from './gestures.js';
 import { frameLabelMode } from './layout.js';
-import { chooseModes } from './lod.js';
+import { chooseModes, framesInView, imageLevel } from './lod.js';
 import { Minimap } from './Minimap.js';
+import { shouldFlyToFrame, type CanvasMode } from './modes.js';
 import { OverlayLayer, type FlashEntry } from './OverlayLayer.js';
+import { PinchShield } from './shield.js';
 
 export interface CanvasHandle {
   fitAll: () => void;
@@ -22,6 +30,10 @@ export interface CanvasHandle {
   /** Cỡ viewport hiện tại. */
   viewport: () => Size;
   setCamera: (camera: Camera) => void;
+  /** Đưa focus về canvas (sau khi đóng ô soạn). */
+  focus: () => void;
+  /** Bay (cùng thời lượng với mọi lần bay) để `point` (toạ độ thế giới) về giữa canvas, zoom không nhỏ hơn `minZoom`; xong thì resolve. */
+  flyToPoint: (point: { x: number; y: number }, minZoom: number) => Promise<void>;
 }
 
 interface CanvasViewProps {
@@ -33,19 +45,37 @@ interface CanvasViewProps {
   appTheme: string;
   origin: string;
   imageVersions: Readonly<Record<string, string>>;
+  snapshotTicks: Readonly<Record<string, number>>;
   liveVersions: Readonly<Record<string, string>>;
   flashes: readonly FlashEntry[];
   minimapVisible: boolean;
+  mode: CanvasMode;
+  inspect: InspectStore;
+  comments: CommentStore;
+  /** Phần của lớp ghim do trang quản (bộ lọc, thread đang mở, ô soạn); canvas thêm camera, frame và store. */
+  commentLayer: Omit<CommentOverlayProps, 'camera' | 'frames' | 'comments'>;
+  /** Bấm ở chế độ Góp ý trong iframe: node gần nhất có `data-node` và điểm bấm. */
+  onAnchorHit: (frame: string, hit: AnchorHit) => void;
   /** Camera khởi tạo khi canvas có dữ liệu lần đầu: camera trong URL, hoặc vừa frame, hoặc vừa tất cả. */
   initialCamera: (viewport: Size, bounds: Bounds | null) => Camera;
   onSelect: (id: string | null) => void;
   onSettle: (camera: Camera, viewport: Size, visibleFrames: string[]) => void;
+  /** Esc: trang quyết định bước kế tiếp theo thứ tự AC11 (đóng popover, bỏ chọn phần tử, về chế độ Xem, bỏ chọn frame). */
+  onEscape: () => void;
   /** `true` khi canvas rỗng: hiện khối hướng dẫn. */
   children?: React.ReactNode;
 }
 
-const FLY_MS = 260;
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Thời lượng bay của camera: token `--dur-camera`; 0 khi prefers-reduced-motion (camera tới đích ngay) hoặc token thiếu. */
+const flyDuration = (): number => {
+  if (reducedMotion()) return 0;
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--dur-camera').trim();
+  const duration = Number.parseFloat(value);
+  if (!Number.isFinite(duration)) return 0;
+  return value.endsWith('ms') ? duration : value.endsWith('s') ? duration * 1000 : 0;
+};
 
 export const unionBounds = (boxes: readonly Bounds[]): Bounds | null => {
   if (boxes.length === 0) return null;
@@ -56,6 +86,17 @@ export const unionBounds = (boxes: readonly Bounds[]): Bounds | null => {
   return { x: left, y: top, width: right - left, height: bottom - top };
 };
 
+/** Thanh gợi ý nổi ở chế độ Inspect: "Giữ ⌥ để đo", đổi thành "Đang đo" khi đang giữ ⌥. */
+function MeasureHint({ inspect }: { inspect: InspectStore }) {
+  const { measuring } = useInspectState(inspect);
+  return (
+    <div className="hintbar" role="status">
+      <span className={`kbd kbd--box${measuring ? ' is-down' : ''}`} aria-hidden="true">⌥</span>
+      <span>{measuring ? vi.inspect.hintMeasure : vi.inspect.hintIdle}</span>
+    </div>
+  );
+}
+
 const isTyping = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
   return !!element && (element.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName));
@@ -63,7 +104,7 @@ const isTyping = (target: EventTarget | null) => {
 
 /** Canvas vô hạn: camera ở ngoài React, `world` ghi transform trong rAF, overlay theo toạ độ màn hình (docs/04 mục 3). */
 export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function CanvasView(props, handleRef) {
-  const { workspace, project, sections, frames, selectedId, appTheme, origin, imageVersions, liveVersions, flashes, minimapVisible, initialCamera, onSelect, onSettle, children } = props;
+  const { workspace, project, sections, frames, selectedId, appTheme, origin, imageVersions, snapshotTicks, liveVersions, flashes, minimapVisible, mode, inspect, comments, commentLayer, onAnchorHit, initialCamera, onSelect, onSettle, onEscape, children } = props;
   const store = useMemo(() => new CameraStore({ x: 0, y: 0, z: 1 }), []);
   const element = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -72,10 +113,15 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
   const [hoverId, setHoverId] = useState<string | null>(null);
   const pan = useRef<PanState>({ space: false, hand: false });
   const initialised = useRef(false);
+  const flyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Iframe đang sống, cũ dùng nhất đứng đầu (LRU, xem `chooseModes`). */
+  const liveFrames = useRef<string[]>([]);
 
   const bounds = useMemo(() => unionBounds([...sections, ...frames]), [sections, frames]);
-  const latest = useRef({ frames, selectedId, viewport, bounds, onSelect, onSettle });
-  latest.current = { frames, selectedId, viewport, bounds, onSelect, onSettle };
+  const latest = useRef({ frames, selectedId, viewport, bounds, onSelect, onSettle, onEscape });
+  latest.current = { frames, selectedId, viewport, bounds, onSelect, onSettle, onEscape };
+  /** Cử chỉ camera dùng chung cho sự kiện của canvas và sự kiện runtime chuyển tiếp từ iframe. */
+  const gestures = useRef<CameraGestures | null>(null);
 
   // Cỡ viewport.
   useEffect(() => {
@@ -101,8 +147,7 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
     const offSettle = store.onSettle((camera) => {
       setSettled(camera);
       const { frames: all, viewport: size, onSettle: report } = latest.current;
-      const modes = chooseModes(all, camera, size);
-      report(camera, size, all.filter((frame) => modes.get(frame.id) !== 'placeholder').map((frame) => frame.id));
+      report(camera, size, framesInView(all, camera, size).map((frame) => frame.id));
     });
     return () => {
       offFrame();
@@ -111,13 +156,18 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
     };
   }, [store]);
   useEffect(() => () => store.dispose(), [store]);
+  useEffect(() => () => clearTimeout(flyTimer.current), []);
 
   const fly = useCallback(
     (camera: Camera) => {
       const target = element.current;
-      if (target && !reducedMotion()) {
+      const duration = flyDuration();
+      clearTimeout(flyTimer.current);
+      if (target && duration > 0) {
         target.classList.add('is-flying');
-        setTimeout(() => target.classList.remove('is-flying'), FLY_MS);
+        flyTimer.current = setTimeout(() => target.classList.remove('is-flying'), duration);
+      } else {
+        target?.classList.remove('is-flying');
       }
       store.set(camera);
     },
@@ -153,6 +203,13 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
       camera: () => store.camera,
       viewport: () => latest.current.viewport,
       setCamera: (camera) => store.set(camera),
+      focus: () => element.current?.focus(),
+      flyToPoint: (point, minZoom) => {
+        const { viewport: size } = latest.current;
+        const z = Math.max(store.camera.z, minZoom);
+        fly({ x: size.width / 2 - point.x * z, y: size.height / 2 - point.y * z, z });
+        return new Promise((resolve) => setTimeout(resolve, flyDuration()));
+      },
     }),
     [store, fly, fitFrame, centre],
   );
@@ -161,21 +218,33 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
   useEffect(() => {
     const target = element.current;
     if (!target) return;
-    return attachCanvasInput(
-      target,
-      {
-        get: () => store.camera,
-        set: (camera) => store.set(camera),
-        origin: () => {
-          const box = target.getBoundingClientRect();
-          return { x: box.left, y: box.top };
-        },
-        pageHeight: () => target.clientHeight,
+    const handlers = {
+      get: () => store.camera,
+      set: (camera: Camera) => store.set(camera),
+      origin: () => {
+        const box = target.getBoundingClientRect();
+        return { x: box.left, y: box.top };
       },
-      pan.current,
-      (active) => target.classList.toggle('is-panning', active),
-    );
+      pageHeight: () => target.clientHeight,
+    };
+    const shield = new PinchShield((active) => target.classList.toggle('is-shielded', active));
+    const shared = createCameraGestures(handlers, (phase) => shield.pinch(phase));
+    gestures.current = shared;
+    const detach = attachCanvasInput(target, handlers, pan.current, (active) => target.classList.toggle('is-panning', active), shared);
+    return () => {
+      gestures.current = null;
+      shield.dispose();
+      detach();
+    };
   }, [store]);
+
+  // Runtime chuyển tiếp: cử chỉ đi vào camera như sự kiện của canvas; phím thành keydown/keyup trên canvas, bubble tới
+  // các listener phím tắt ở window, nên phím chế độ và phím tắt hoạt động cả khi focus đang ở trong iframe.
+  const onForward = useCallback((input: ForwardedInput) => {
+    if (input.kind === 'wheel') gestures.current?.wheel(input.event);
+    else if (input.kind === 'gesture') gestures.current?.gesture(input.phase, input.event);
+    else element.current?.dispatchEvent(new KeyboardEvent(input.type, { ...input.init, bubbles: true, cancelable: true }));
+  }, []);
 
   // Phím tắt (docs/02 mục 11).
   useEffect(() => {
@@ -222,7 +291,7 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
       } else if (event.key === 'Escape') {
         pan.current.hand = false;
         setGrab();
-        latest.current.onSelect(null);
+        latest.current.onEscape();
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -247,12 +316,20 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
     return [...frames].reverse().find((frame) => point.x >= frame.x && point.x <= frame.x + frame.width && point.y >= frame.y && point.y <= frame.y + frame.height);
   };
 
-  const modes = useMemo(() => chooseModes(frames, settled, viewport), [frames, settled, viewport]);
+  // `previous` là kết quả của chính hàm này lần trước: cùng đầu vào cho cùng kết quả, nên chạy lại (StrictMode) không đổi tập iframe.
+  const modes = useMemo(() => {
+    const result = chooseModes(frames, settled, viewport, liveFrames.current);
+    liveFrames.current = result.live;
+    return result.modes;
+  }, [frames, settled, viewport]);
+  const level = imageLevel(settled.z, window.devicePixelRatio);
   const labelMode = frameLabelMode(settled.z);
 
   return (
     <main
       className="canvas"
+      data-mode={mode}
+      data-app-theme={appTheme}
       ref={element}
       tabIndex={0}
       aria-label={vi.canvas.ariaLabel}
@@ -260,6 +337,7 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
         if (pan.current.space || pan.current.hand) return;
         const hit = frameAt(event);
         onSelect(hit?.id ?? null);
+        if (hit && shouldFlyToFrame(mode, modes.get(hit.id))) fitFrame(hit.id);
       }}
       onDoubleClick={(event) => {
         const hit = frameAt(event);
@@ -273,7 +351,7 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
       onPointerLeave={() => setHoverId(null)}
     >
       <div className="canvas__world" ref={world}>
-        <FrameLayer workspace={workspace} project={project} frames={frames} modes={modes} imageVersions={imageVersions} liveVersions={liveVersions} appTheme={appTheme} origin={origin} />
+        <FrameLayer workspace={workspace} project={project} frames={frames} modes={modes} level={level} imageVersions={imageVersions} snapshotTicks={snapshotTicks} liveVersions={liveVersions} appTheme={appTheme} origin={origin} mode={mode} inspect={inspect} comments={comments} onForward={onForward} onAnchorHit={onAnchorHit} />
       </div>
       <OverlayLayer
         store={store}
@@ -283,9 +361,14 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
         selectedId={selectedId}
         hoverId={hoverId}
         flashes={flashes}
+        comments={comments}
         onSelect={onSelect}
         onZoomTo={fitFrame}
-      />
+      >
+        {mode === 'inspect' && <InspectOverlay inspect={inspect} camera={store} frames={frames} />}
+        <CommentOverlay camera={store} frames={frames} comments={comments} {...commentLayer} />
+      </OverlayLayer>
+      {mode === 'inspect' && <MeasureHint inspect={inspect} />}
       {minimapVisible && bounds && frames.length > 0 && <Minimap store={store} frames={frames} bounds={bounds} viewport={viewport} selectedId={selectedId} />}
       {children}
     </main>

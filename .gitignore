@@ -7,3 +7,6 @@ fixtures/perf-project
 playwright-report
 test-results
 .e2e-home
+.e2e-home.pid
+.e2e-home.boots
+.e2e-home.renders

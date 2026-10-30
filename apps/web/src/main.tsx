@@ -7,6 +7,7 @@ import { vi } from './i18n/vi.js';
 import './styles/tokens.css';
 import './styles/components.css';
 import './styles/app.css';
+import './styles/comments.css';
 
 document.title = vi.app.title;
 

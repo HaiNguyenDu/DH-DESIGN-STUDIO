@@ -11,6 +11,9 @@ const STATUS: Record<StudioErrorCode, number> = {
   PROJECT_NOT_FOUND: 404,
   FRAME_NOT_FOUND: 404,
   SNAPSHOT_NOT_FOUND: 404,
+  COMMENT_NOT_FOUND: 404,
+  COMMENT_FORBIDDEN: 403,
+  REASON_REQUIRED: 400,
 };
 
 /** Lỗi nghiệp vụ của core → `{ statusCode, code, message }` với mã HTTP tương ứng. */

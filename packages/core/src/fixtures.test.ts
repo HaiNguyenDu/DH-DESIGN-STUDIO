@@ -176,7 +176,7 @@ describe('AC10: bộ sinh perf-project', () => {
     const { checked, problems } = await validateProjectDir(dest);
     expect(problems).toEqual([]);
     expect(checked.length).toBeGreaterThan(40);
-  });
+  }, 20_000);
 
   it('chạy lại vào cùng thư mục cho cùng kết quả và không để file tạm', async () => {
     tmp = await mkdtemp(join(tmpdir(), 'studio-perf-'));
@@ -185,7 +185,7 @@ describe('AC10: bộ sinh perf-project', () => {
     expect(await generatePerfProject(dest)).toBe(60);
     const leftovers = (await listFiles(dest)).filter((file) => file.endsWith('.studio-tmp'));
     expect(leftovers).toEqual([]);
-  });
+  }, 20_000);
 
   it('từ chối thư mục đích không trống và không phải perf-project', async () => {
     tmp = await mkdtemp(join(tmpdir(), 'studio-perf-'));

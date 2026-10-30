@@ -56,6 +56,8 @@ Mức:
 
 ### 1.4 Phong cách
 
+Các luật C-STYLE-01, C-STYLE-02 và C-STYLE-03 (cấm gradient, blur, glow) **chỉ áp cho app mobile do agent viết**, tức nội dung frame. Chrome của Studio (thanh trên, panel, popover, menu, bảng lệnh, hộp thoại, minimap) được dùng gradient, `backdrop-filter` và viền sáng làm vật liệu, theo mục 1.3 của [02-studio-ux-ui.md](02-studio-ux-ui.md). Bộ kiểm không quét chrome của Studio.
+
 | Mã | Mức | Luật |
 |---|---|---|
 | C-STYLE-01 | Chặn | Không gradient (`linear-`, `radial-`, `conic-gradient`) |

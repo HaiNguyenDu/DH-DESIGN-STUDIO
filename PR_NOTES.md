@@ -150,3 +150,41 @@ Add Studio web: design tokens, shell, home, project canvas
   - Giả lập máy bận bằng nhiều script cùng kịch bản chạy song song: bản trung gian (có lớp `fs.watch` đệ quy nhưng chưa có bước thăm dò) sót 14/48 vòng với 6 script; bản cuối đạt 64/64 vòng với 8 script.
   - `npx vitest run packages/core/src/watcher.test.ts` chạy song song 6 tiến trình: 6/6 xanh.
   - `npx vitest run` cả bộ 6 lần liên tiếp: 6/6 xanh, mỗi lần 320/320 test.
+
+## 9. Mốc 2: E2E, WebKit, ảnh chuẩn, docs (Tester)
+
+### Test đã thêm
+- `e2e/e4-canvas.spec.ts`: bay 240 ms (N, ⇧N, ⇧1, ⇧2: ~120 ms nằm giữa, 300 ms bằng đích; reduced-motion tới đích ở rAF đầu), LRU iframe (biến trong `contentWindow` còn sau khi pan ra rồi về, ≤ 8 iframe theo rAF), đổi ảnh ↔ iframe (≤ 0.5 px mỗi cạnh, ≤ 1% điểm ảnh, không slot rỗng theo rAF, `src` đổi mức 0.25x/1x/2x). Test US-14 và US-15 có mã US trong tên để project webkit chọn.
+- `e2e/e4-perf.spec.ts`: trace 10 s trộn pan và chụm (đoạn ở 40% có iframe thật), tỉ lệ khung lỡ < 5%; mở project có cache < 1,5 s sau khi khởi động lại server cùng `STUDIO_HOME`.
+- `e2e/e6-inspect.spec.ts` (US-20 đến US-22, chuyển tiếp cử chỉ) và `e2e/e7-comments.spec.ts` (US-30 đến US-33). Đặt tên e6/e7 để chạy sau `e3-home` (test "lần đầu mở chưa có workspace" cần home còn trống).
+- Ảnh chuẩn `toHaveScreenshot` sáng/tối: Inspect (empty, hover, selected, measure, not-token, app-dark), Góp ý (default, thread-open, thread-fixed, thread-wontfix, composing, send-error, all + copied, anchor-changed, empty, filter-empty). Nằm ở `e2e/e6-inspect.spec.ts-snapshots` và `e2e/e7-comments.spec.ts-snapshots`; chỉ Chromium. Đã sinh lại `e4-frame-error` vì baseline cũ chưa có thanh chế độ và tab Inspect.
+- `playwright.config.ts`: project `webkit` chạy US-14, 15, 20 đến 22, 30 đến 33 (chọn bằng `grep` theo mã US) và `e4-gesture-webkit`. `test.skip` theo `browserName` có lý do: đọc clipboard, CDP pinch, vòng Tab (Safari mặc định bỏ nút khi Tab), ảnh chuẩn.
+- Hạ tầng: `e2e/support/serve.mjs` thêm `SIGUSR2` để khởi động lại server mà không xoá `STUDIO_HOME` (pool Chromium dựng mới mỗi lần), ghi pid, số lần boot và số lần gọi renderer ra file cạnh `.e2e-home`; `frame-timing.ts` thêm `missedRatio`.
+
+### Lỗi do E2E phát hiện trong code core (đã sửa)
+- AC7: `#refreshFrames` đặt `force = true` ở lần quét đầu nên khởi động lại server render lại mọi frame. Coder đã sửa (`force` chỉ bật khi không phải lần quét đầu, version băm thêm `tokens/`). Test `e4-perf › mở project đã có cache` xanh (~0,16 s, renderer không được gọi lại, không có `frame.snapshot` trong 2 s đầu).
+- Test live reload ≤ 500 ms (có từ trước) đôi khi đo lần đầu 500 ms trở lên khi máy bận (`frame.changed` phát trước khi render nên đây là tranh chấp CPU với hàng đợi render của test trước, các lần sau ~150 ms). Đã thêm một lượt khởi động không tính vào số đo ở đầu vòng lặp; ngưỡng 500 ms cho ba lần đo thật giữ nguyên.
+
+### Kết quả chạy (vòng sửa 1)
+- `npx playwright test` (chromium và webkit, 1 worker): **181 đạt, 9 bỏ qua, 0 đỏ, 0 did not run** (chromium 127 đạt, webkit 54 đạt), khoảng 5,6 phút.
+- 9 bỏ qua đều theo `browserName`, có lý do trong code: đọc clipboard (Inspect, Chép cho agent: 2 ở webkit), CDP pinch (1 ở webkit), `GestureEvent` tổng hợp chỉ có ở WebKit (1 ở chromium), vòng Tab trong popover (1 ở webkit), ảnh chuẩn chỉ cho Chromium (4 ở webkit).
+- `npx vitest run` cả bộ: 58 file, 558 test, xanh 3 lần liên tiếp (~48 s mỗi lần). Các test bộ sinh perf-project (`fixtures.test.ts`) và kill (`atomic-write-kill.test.ts`) có timeout riêng 20 s.
+- Ảnh chuẩn E4 đã sinh lại sau khi xem ảnh diff: `e4-offline`, `e4-canvas-default`, `-selected`, `-app-dark`, `-studio-dark`, `-empty`, `-loading`. Khác biệt chỉ gồm nhóm Xem/Inspect/Góp ý ở thanh trên, tab Inspect/Góp ý, ghim và số góp ý trên nhãn frame, ô `S07.timer` của fixture, và ảnh frame ở zoom 17% nay dùng mức 0.25x (WebP thu nhỏ bằng sharp thay vì trình duyệt thu nhỏ ảnh 2x). Dòng "Phiên bản" trong panel Thông tin là hash thật của fixture và tokens, nên đổi fixture thì phải sinh lại các ảnh chụp có panel này.
+- `e4-canvas-empty` phụ thuộc ngữ cảnh chạy: project `so-tay-giao-thong` do `e3-home` tạo qua UI có một theme (`['dark']`) nên nhóm "Theme app" ẩn; chạy riêng file e4 thì CLI tạo project hai theme nên nhóm này hiện. Ảnh chuẩn sinh theo ngữ cảnh chạy đầy đủ (chạy `e3-home` trước `e4-canvas`); chạy riêng `e4-canvas.spec.ts` thì test này đỏ vì lý do đó, không phải lỗi UI.
+
+### Lệch so với docs/request
+- Giữ ⌘K tự viết, không dùng cmdk (đã ghi ở mục 8).
+- Cách đọc "khung vượt 16,7 ms": khung có delta rAF > 1,5 lần chu kỳ rảnh đo ngay trước trace (60 Hz: ngưỡng 25 ms; màn 100 Hz: 15 ms), không cố định 16,7 ms. Ghi ở docs/04 mục 10.
+- Bộ mockup đọc được, nhưng Tester không đối chiếu từng điểm ảnh với `screens/*.html`: ảnh chuẩn sinh từ UI hiện tại và chỉ khẳng định không hồi quy, chưa phải bằng chứng khớp mockup. Người duyệt cần xem ảnh trong PR.
+- Trạng thái "Đã sửa" ở bộ lọc chỉ gồm `fixed`; `wontfix` chỉ hiện ở Tất cả.
+- WebKit: popover không bẫy được Tab bằng nút (hành vi mặc định của Safari), nên vòng Tab chỉ kiểm ở Chromium.
+- Test hiệu năng chạy Chromium headless 60 Hz; số liệu Chrome có giao diện cần `PERF_CHROME=1`.
+- Ảnh chuẩn sinh trên macOS; máy khác hệ điều hành phải sinh lại.
+- `npm test`: hai test bộ sinh perf-project và hai test kill từng hết giờ 5 s khi chạy cả bộ song song; đã đặt timeout riêng 20 s (xem "Kết quả chạy").
+
+### Checklist chụm trên Safari thật (làm tay)
+1. Safari trên MacBook có trackpad, mở canvas ở Chế độ Xem: chụm hai ngón, canvas zoom quanh con trỏ, trang không zoom.
+2. Chuyển sang Inspect, đặt con trỏ trên iframe, chụm: canvas zoom, `visualViewport.scale` vẫn 1.
+3. Giữa cú chụm đưa con trỏ ra rồi vào iframe: không có nhảy zoom, lớp chắn tắt sau `gestureend`.
+4. Chế độ Góp ý: chụm, cuộn hai ngón (pan) và phím V/I/C, Esc khi focus trong iframe.
+5. Tab trong popover thread: ghi nhận Safari mặc định bỏ qua nút (xem lệch ở trên).

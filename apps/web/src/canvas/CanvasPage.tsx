@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectSummary, ServerEvent } from '@studio/contract';
-import { api } from '../api/client.js';
+import { createAnchor } from '@studio/contract/anchor';
+import { api, snapshotUrl } from '../api/client.js';
 import { useConnection, useServerEvents } from '../api/connection.js';
+import type { Draft } from '../comments/CommentOverlay.js';
+import { CommentsPanel } from '../comments/CommentsPanel.js';
+import { DEFAULT_FILTER, type ThreadFilter } from '../comments/threads.js';
+import { useComments, useCommentsState } from '../comments/useComments.js';
 import { vi } from '../i18n/vi.js';
+import { InspectPanel, type ContrastSource } from '../inspect/InspectPanel.js';
+import { InspectStore } from '../inspect/inspect-store.js';
+import { useInspectKeys } from '../inspect/useInspect.js';
 import type { PaletteItem } from '../palette/filter.js';
 import { usePaletteItems } from '../palette/PaletteProvider.js';
 import { useWorkspaces } from '../pages/useHomeData.js';
@@ -17,12 +25,18 @@ import { CanvasView, type CanvasHandle } from './CanvasView.js';
 import { cameraFromView, parseDeepLink, serializeDeepLink, viewOf } from './deep-link.js';
 import { describeFrames } from './frame-info.js';
 import { frameOrigin } from './frame-origin.js';
-import { InfoPanel } from './InfoPanel.js';
+import { InfoPanel, type RightTab } from './InfoPanel.js';
 import { LayerPanel } from './LayerPanel.js';
+import { escapeAction, modeForKey, type CanvasMode } from './modes.js';
 import type { FlashEntry } from './OverlayLayer.js';
+import type { AnchorHit } from './FrameLayer.js';
 import { useCanvasData } from './useCanvasData.js';
 
 const FLASH_MS = 450;
+/** Zoom tối thiểu khi bay tới một ghim: đủ lớn để frame thành iframe (từ 35%). */
+const PIN_FOCUS_ZOOM = 0.75;
+/** Đợi canvas của page khác dựng xong (camera khởi tạo) trước khi bay. */
+const PAGE_SWITCH_MS = 150;
 const RELOAD_DEBOUNCE_MS = 150;
 
 /** Màn project: thanh trên, panel Page/Layer, canvas, panel Thông tin; live reload qua WS. */
@@ -38,9 +52,18 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   const [selectedId, setSelectedId] = useState<string | null>(link.frame ?? null);
   const [panelsHidden, setPanelsHidden] = useState(false);
   const [minimapVisible, setMinimapVisible] = useState(true);
+  const [mode, setMode] = useState<CanvasMode>('view');
+  const [tab, setTab] = useState<RightTab>('info');
+  const inspect = useMemo(() => new InspectStore(), []);
+  const [commentFilter, setCommentFilter] = useState<ThreadFilter>(DEFAULT_FILTER);
+  /** Thread đang mở popover, và ghim tạm đang soạn (không đồng thời). */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const draftKey = useRef(0);
   const [filter, setFilter] = useState('');
   const [zoomPercent, setZoomPercent] = useState(100);
   const [imageVersions, setImageVersions] = useState<Record<string, string>>({});
+  const [snapshotTicks, setSnapshotTicks] = useState<Record<string, number>>({});
   const [liveVersions, setLiveVersions] = useState<Record<string, string>>({});
   const [flashes, setFlashes] = useState<FlashEntry[]>([]);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -51,6 +74,10 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   const studioTheme = useStudioTheme();
   const { load: workspaces } = useWorkspaces();
   const origin = useMemo(frameOrigin, []);
+
+  const comments = useComments(workspace, project, appTheme);
+  const commentsState = useCommentsState(comments);
+  const openComments = commentsState.comments.filter((comment) => comment.status === 'open').length;
 
   const page = canvas?.pages.find((candidate) => candidate.id === pageId) ?? canvas?.pages[0];
   const frames = useMemo(() => describeFrames(page?.frames ?? []), [page]);
@@ -82,7 +109,10 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         flash(event.data.id);
         scheduleReload();
       } else if (event.event === 'frame.snapshot') {
-        if (event.data.theme === appTheme) setImageVersions((versions) => ({ ...versions, [event.data.id]: event.data.version }));
+        if (event.data.theme === appTheme) {
+          setImageVersions((versions) => ({ ...versions, [event.data.id]: event.data.version }));
+          setSnapshotTicks((ticks) => ({ ...ticks, [event.data.id]: (ticks[event.data.id] ?? 0) + 1 }));
+        }
       } else if (event.event === 'frame.error' || event.event === 'project.updated' || event.event === 'project.error') {
         scheduleReload();
       }
@@ -169,11 +199,105 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
     else view.zoomTo(Number(action) / 100);
   }, []);
 
-  // Phím tắt của trang: ⌘\ ẩn/hiện panel, ⌘F lọc layer, M minimap.
+  useInspectKeys(inspect, mode === 'inspect');
+  // Vào chế độ Inspect hoặc Góp ý thì panel phải mở tab của chế độ đó; rời Góp ý thì bỏ ô soạn đang mở.
+  useEffect(() => {
+    if (mode === 'inspect') setTab('inspect');
+    else if (mode === 'comment') setTab('comment');
+    else setDraft(null);
+  }, [mode]);
+
+  const allFrames = useMemo(() => (canvas?.pages ?? []).flatMap((candidate) => describeFrames(candidate.frames)), [canvas]);
+  const openRef = useRef(openId);
+  openRef.current = openId;
+
+  // Ẩn popover thread: trả focus về ghim của thread (ghim đang ẩn thì về canvas).
+  const hideThread = useCallback(() => {
+    const id = openRef.current;
+    setOpenId(null);
+    requestAnimationFrame(() => {
+      const pin = id ? document.querySelector<HTMLElement>(`[data-pin="${id}"]`) : null;
+      if (pin) pin.focus();
+      else handle.current?.focus();
+    });
+  }, []);
+  const cancelDraft = useCallback(() => {
+    setDraft(null);
+    handle.current?.focus();
+  }, []);
+
+  // Bấm một phần tử trong iframe ở chế độ Góp ý: ghim tạm và ô soạn tại chỗ.
+  const onAnchorHit = useCallback((frame: string, hit: AnchorHit) => {
+    if (!hit.target) return;
+    const anchor = createAnchor({ node: hit.target.node, rect: hit.target.rect, text: hit.target.text }, hit.point);
+    draftKey.current += 1;
+    setOpenId(null);
+    setDraft({ key: draftKey.current, frame, anchor });
+  }, []);
+
+  const sendDraft = useCallback(
+    async (target: Draft, body: string) => {
+      comments.upsert(await api.createComment(workspace, project, { frame: target.frame, anchor: target.anchor, body }));
+      setDraft(null);
+      handle.current?.focus();
+    },
+    [comments, workspace, project],
+  );
+
+  // Bấm một ghim: mở popover tại chỗ. Bấm một hàng ở panel: camera bay tới ghim, rồi mới mở popover.
+  const openThread = useCallback((id: string) => {
+    setDraft(null);
+    setOpenId(id);
+  }, []);
+  const flyToThread = useCallback(
+    async (id: string) => {
+      const comment = comments.state.comments.find((candidate) => candidate.id === id);
+      const target = comment && canvas?.pages.find((candidate) => candidate.frames.some((frame) => frame.id === comment.frame));
+      const frame = target && describeFrames(target.frames).find((candidate) => candidate.id === comment.frame);
+      if (!comment || !target || !frame) {
+        openThread(id);
+        return;
+      }
+      setDraft(null);
+      setOpenId(null);
+      if (target.id !== pageId) {
+        setPageId(target.id);
+        await new Promise((resolve) => setTimeout(resolve, PAGE_SWITCH_MS));
+      }
+      select(frame.id);
+      const point = comments.state.pins[id]?.point ?? comment.anchor.framePoint;
+      await handle.current?.flyToPoint({ x: frame.x + point.x, y: frame.y + point.y }, PIN_FOCUS_ZOOM);
+      setOpenId(id);
+    },
+    [comments, canvas, pageId, select, openThread],
+  );
+
+  // Esc: đóng ô soạn hoặc popover, rồi bỏ chọn phần tử, rồi về chế độ Xem, rồi bỏ chọn frame.
+  const onEscape = useCallback(() => {
+    const action = escapeAction({ mode, popover: draft !== null || openId !== null, node: inspect.state.selected !== null, frame: selectedId !== null });
+    if (action === 'close-popover') {
+      if (draft) cancelDraft();
+      else hideThread();
+    } else if (action === 'clear-node') inspect.clear();
+    else if (action === 'to-view') setMode('view');
+    else if (action === 'clear-frame') select(null);
+  }, [mode, draft, openId, inspect, selectedId, select, cancelDraft, hideThread]);
+
+  // Ảnh chụp 2x để tính tương phản: đúng phiên bản của iframe đang xem và đúng theme app (AC16).
+  const contrastSource = useCallback(
+    (id: string): ContrastSource | null => {
+      const version = liveVersions[id] ?? frames.find((frame) => frame.id === id)?.version;
+      return version ? { url: snapshotUrl(workspace, project, id, version, appTheme, '2x'), retry: snapshotTicks[id] ?? 0 } : null;
+    },
+    [liveVersions, frames, workspace, project, appTheme, snapshotTicks],
+  );
+
+  // Phím tắt của trang: ⌘\ ẩn/hiện panel, ⌘F lọc layer, M minimap, V/I/C chế độ.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement).tagName);
+      const nextMode = typing ? null : modeForKey(event);
       if (mod && event.code === 'Backslash') {
         event.preventDefault();
         setPanelsHidden((hidden) => !hidden);
@@ -183,6 +307,8 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         filterRef.current?.focus();
       } else if (!mod && !typing && event.code === 'KeyM') {
         setMinimapVisible((visible) => !visible);
+      } else if (nextMode) {
+        setMode(nextMode);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -237,6 +363,8 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         pages={canvas?.pages ?? [{ id: 'design' }]}
         pageId={page?.id ?? pageId}
         onPage={setPageId}
+        mode={mode}
+        onMode={setMode}
         zoomPercent={zoomPercent}
         onZoom={onZoom}
         themes={canvas?.themes ?? []}
@@ -270,12 +398,19 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         appTheme={appTheme}
         origin={origin}
         imageVersions={imageVersions}
+        snapshotTicks={snapshotTicks}
         liveVersions={liveVersions}
         flashes={flashes}
         minimapVisible={minimapVisible}
+        mode={mode}
+        inspect={inspect}
+        comments={comments}
+        commentLayer={{ workspace, project, statusFilter: commentFilter.status, openId, draft, onOpen: openThread, onHide: hideThread, onCancelDraft: cancelDraft, onSend: sendDraft }}
+        onAnchorHit={onAnchorHit}
         initialCamera={initialCamera}
         onSelect={select}
         onSettle={onSettle}
+        onEscape={onEscape}
       >
         {loading && (
           <div className="canvas__world" aria-hidden="true">
@@ -300,7 +435,13 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
           </div>
         )}
       </CanvasView>
-      <InfoPanel frame={selected} sectionName={sections.find((section) => section.id === selected?.section)?.name} errors={canvas?.errors ?? []} hidden={panelsHidden} />
+      <InfoPanel
+        tab={tab}
+        onTab={setTab}
+        inspect={<InspectPanel store={inspect} appTheme={appTheme} contrastSource={contrastSource} />}
+        comment={<CommentsPanel state={commentsState} frames={allFrames} filter={commentFilter} onFilter={setCommentFilter} openId={openId} onOpen={(id) => void flyToThread(id)} />}
+        openComments={openComments}
+        frame={selected} sectionName={sections.find((section) => section.id === selected?.section)?.name} errors={canvas?.errors ?? []} hidden={panelsHidden} />
     </div>
   );
 }

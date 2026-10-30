@@ -54,12 +54,12 @@ describe('AC12: kill tiến trình con giữa file tạm và rename', () => {
     // Index chỉ đọc các file không phải file tạm.
     const indexed = all.filter((name) => name.endsWith('.json') && !isTempPath(join(dir, name)));
     expect(indexed).toEqual(['data.json']);
-  });
+  }, 20_000);
 
   it('chưa có đích: đích không tồn tại, không ai đọc nhầm file tạm', async () => {
     const target = join(dir, 'data.json');
     await killDuringWrite(target);
     const indexed = (await readdir(dir)).filter((name) => name.endsWith('.json') && !isTempPath(join(dir, name)));
     expect(indexed).toEqual([]);
-  });
+  }, 20_000);
 });

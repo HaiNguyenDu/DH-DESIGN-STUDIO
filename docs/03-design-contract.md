@@ -420,7 +420,11 @@ Liên kết nằm trong HTML qua `data-nav`. `flows.json` chỉ là điểm bắ
 ```
 
 - `status`: `open` | `fixed` | `closed` | `wontfix`. Agent chỉ đặt được `fixed` hoặc `wontfix` (kèm lý do); chỉ người đặt `closed`.
-- Neo: ưu tiên `node` + `offset` (tỉ lệ trong hộp phần tử). Không tìm thấy node thì dùng `textQuote` để tìm phần tử có chữ đó; vẫn không thấy thì dùng `framePoint` và gắn cờ "Phần tử đã đổi".
+- Neo (`createAnchor` và `resolveAnchor` trong `packages/contract/src/anchor.ts`, dùng chung cho app, server và runtime; không phụ thuộc DOM). Mọi toạ độ ở hệ toạ độ của frame (px, gốc ở góc trên trái frame).
+  - Tạo: `node` là `data-node` gần nhất dưới con trỏ; `framePoint` là điểm bấm; `offset` là tỉ lệ của `framePoint` trong hộp của node, kẹp vào [0, 1] (hộp rỗng thì 0). `textQuote` là chữ của node, gộp mọi dãy khoảng trắng thành một dấu cách, cắt hai đầu, **giới hạn 80 ký tự**; node không có chữ thì bỏ trường này.
+  - Giải, theo thứ tự: (1) `node` còn trong frame thì điểm = góc hộp + `offset` × cỡ hộp; (2) không thấy node thì tìm phần tử `data-node` có chữ (đã chuẩn hoá và cắt 80 ký tự như trên) **bằng đúng** `textQuote`, lấy phần tử đầu tiên theo thứ tự tài liệu, và dùng cùng `offset`; (3) vẫn không thấy thì dùng `framePoint` và gắn cờ "Phần tử đã đổi" (`changed: true`).
+  - Giải ở hai nơi cho cùng một kết quả: runtime trong iframe đang chạy (hộp từ DOM thật) và server (hộp từ bản đồ node `.studio/nodes/...` của phiên bản và theme hiện tại, khi frame chưa có iframe). Ghim ưu tiên kết quả của iframe, chưa có thì dùng kết quả của server, chưa có bản đồ node thì dùng `framePoint`.
+  - Giới hạn: `textQuote` chỉ so khớp chính xác, nên chữ đổi dù một ký tự thì bước (2) không khớp; chữ trùng ở nhiều phần tử thì lấy cái đầu tiên; ghim theo chữ không phân biệt phần tử cùng chữ. Chữ dài quá 80 ký tự được so khớp bằng 80 ký tự đầu.
 
 ## 12. Review
 

@@ -1,5 +1,9 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useMemo, useRef, type ReactNode } from 'react';
 import type { CanvasSection } from '@studio/contract';
+import type { CommentStore } from '../comments/comment-store.js';
+import { useOpenCount } from '../comments/useComments.js';
+import { vi } from '../i18n/vi.js';
+import { Icon } from '../shell/Icon.js';
 import type { CameraStore } from './camera-store.js';
 import { fullLabel, type FrameInfo } from './frame-info.js';
 import { SECTION_LABEL_GAP } from './layout.js';
@@ -25,6 +29,7 @@ const placeBox = (element: HTMLElement, rect: Rect) => {
 
 const FrameLabel = memo(function FrameLabel({
   store,
+  comments,
   frame,
   mode,
   selected,
@@ -32,6 +37,7 @@ const FrameLabel = memo(function FrameLabel({
   onZoomTo,
 }: {
   store: CameraStore;
+  comments: CommentStore;
   frame: FrameInfo;
   mode: FrameLabelMode;
   selected: boolean;
@@ -39,6 +45,7 @@ const FrameLabel = memo(function FrameLabel({
   onZoomTo: (id: string) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const openComments = useOpenCount(comments, frame.id);
   useScreenRect(store, ref, frame, placeLabel);
   if (mode === 'hidden') return null;
   const text = mode === 'full' ? fullLabel(frame) : frame.code;
@@ -65,6 +72,12 @@ const FrameLabel = memo(function FrameLabel({
         </>
       ) : (
         <span className="fnode__name">{text}</span>
+      )}
+      {openComments > 0 && (
+        <span className="meta-count meta-count--comment" role="img" aria-label={vi.comments.openCount(openComments)} data-testid="frame-comments">
+          <Icon name="msg" size={12} />
+          <span className="mono">{openComments}</span>
+        </span>
       )}
     </button>
   );
@@ -102,12 +115,15 @@ interface OverlayLayerProps {
   selectedId: string | null;
   hoverId: string | null;
   flashes: readonly FlashEntry[];
+  comments: CommentStore;
   onSelect: (id: string) => void;
   onZoomTo: (id: string) => void;
+  /** Phần overlay của chế độ (Inspect), vẽ trên nhãn và viền frame. */
+  children?: ReactNode;
 }
 
 /** Lớp overlay theo toạ độ màn hình (nhãn, viền chọn, viền loé), nằm ngoài `world` để cỡ chữ và nét 1 px không đổi theo zoom. */
-export function OverlayLayer({ store, sections, frames, labelMode, selectedId, hoverId, flashes, onSelect, onZoomTo }: OverlayLayerProps) {
+export function OverlayLayer({ store, sections, frames, labelMode, selectedId, hoverId, flashes, comments, onSelect, onZoomTo, children }: OverlayLayerProps) {
   const byId = useMemo(() => new Map(frames.map((frame) => [frame.id, frame])), [frames]);
   const selected = selectedId ? byId.get(selectedId) : undefined;
   const hover = hoverId && hoverId !== selectedId ? byId.get(hoverId) : undefined;
@@ -115,7 +131,7 @@ export function OverlayLayer({ store, sections, frames, labelMode, selectedId, h
     <div className="overlay">
       {sections.map((section) => <SectionLabel key={section.id} store={store} section={section} />)}
       {frames.map((frame) => (
-        <FrameLabel key={frame.id} store={store} frame={frame} mode={labelMode} selected={frame.id === selectedId} onSelect={onSelect} onZoomTo={onZoomTo} />
+        <FrameLabel key={frame.id} store={store} comments={comments} frame={frame} mode={labelMode} selected={frame.id === selectedId} onSelect={onSelect} onZoomTo={onZoomTo} />
       ))}
       {hover && <Ring store={store} frame={hover} className="fhover" testId="hover-ring" />}
       {selected && <Ring store={store} frame={selected} className="fsel" testId="selection-ring" />}
@@ -123,6 +139,7 @@ export function OverlayLayer({ store, sections, frames, labelMode, selectedId, h
         const frame = byId.get(flash.id);
         return frame ? <Ring key={`${flash.id}-${flash.key}`} store={store} frame={frame} className="fflash" testId="flash-ring" /> : null;
       })}
+      {children}
     </div>
   );
 }

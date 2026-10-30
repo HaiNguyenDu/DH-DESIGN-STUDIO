@@ -1,10 +1,14 @@
 # 02 · Giao diện và trải nghiệm của Studio
 
-Studio là công cụ để xem thiết kế, nên **giao diện của nó phải lùi lại phía sau**: chrome trung tính, một màu nhấn cho chọn và focus, chữ nhỏ gọn, không trang trí. Thiết kế của người dùng là thứ duy nhất có màu trên màn hình. Tham chiếu cảm giác: Figma (canvas, phím tắt), Linear (độ gọn, tốc độ, bảng lệnh), Raycast (bàn phím trước).
+Studio là công cụ để xem thiết kế, nên **giao diện của nó phải lùi lại phía sau**: chrome nhiều lớp nhưng trung tính, một màu nhấn (tím iris) cho chọn và focus, chữ nhỏ gọn. Thiết kế của người dùng là thứ nổi rõ nhất trên màn hình. Tham chiếu cảm giác: Figma (canvas, phím tắt), Linear (độ gọn, tốc độ, bảng lệnh), Raycast (bàn phím trước).
 
 Chính giao diện Studio cũng phải qua rubric và luật chống "nhìn như AI làm" ở [05-quality-gates.md](05-quality-gates.md) trước khi code (xem mốc M0 trong [06-delivery-plan.md](06-delivery-plan.md)).
 
 ## 1. Ngôn ngữ thị giác
+
+Nguồn sự thật của token là `apps/web/src/styles/studio-tokens.json` (DTCG), từ bản làm lại visual đã duyệt (mockup Studio, kiểu Linear/Figma). `tokens.css` được sinh từ file này, không sửa tay. Mục này thay cho bản token cũ (accent xanh `#2B57E0`, chrome phẳng).
+
+Vật liệu của chrome: nền than hoặc xám ngà có lưới chấm, panel cố định có viền và bóng nhẹ, lớp nổi (popover, menu, bảng lệnh, hộp thoại, minimap) là kính mờ có viền sáng mép trên. Accent tím iris dùng tiết chế: chọn, focus, nút chính. Frame mobile là thứ nổi rõ nhất trên màn hình.
 
 ### 1.1 Token màu (đã kiểm tương phản WCAG bằng phép tính, không ước lượng)
 
@@ -12,63 +16,88 @@ Light:
 
 | Token | Giá trị | Dùng cho | Tương phản đã kiểm |
 |---|---|---|---|
-| `canvas.bg` | `#E9E9E6` | Nền canvas | |
-| `panel.bg` | `#FFFFFF` | Thanh trên, panel trái/phải, popover | |
-| `panel.subtle` | `#F5F5F3` | Ô nhập, hàng hover, nhóm trong panel | |
-| `border.default` | `#E4E4E1` | Viền panel, đường chia | trang trí, không mang nghĩa |
-| `border.strong` | `#8C8C86` | Viền ô nhập, control cần nhận biết | 3.38:1 trên panel |
-| `text.primary` | `#1B1B19` | Chữ chính | 17.25:1 trên panel, 14.18:1 trên canvas |
-| `text.secondary` | `#5C5C57` | Nhãn, meta, nhãn frame trên canvas | 6.72:1 trên panel, 5.53:1 trên canvas |
-| `text.tertiary` | `#6E6E68` | Placeholder, gợi ý phím tắt (chỉ trên panel) | 5.13:1 trên panel. **Không dùng trên canvas** (4.22:1) |
-| `accent` | `#2B57E0` | Viền chọn, focus ring, nút chính, link | 5.93:1 trên panel; chữ trắng trên accent 5.93:1 |
-| `accent.soft` | `#E8EEFD` | Hàng đang chọn trong danh sách, tab đang bật | chữ accent 5.10:1, chữ chính 14.85:1 |
-| `pin` | `#F5B83D` + viền 1.5px `text.primary` | Ghim comment | số trong ghim 9.70:1; viền tối 14.18:1 trên canvas (màu vàng một mình chỉ 1.46:1 nên **bắt buộc viền**) |
-| `success` / `.soft` | `#1B7340` / `#E7F5EC` | Đạt, đã sửa | 5.88:1 trên panel, 5.23:1 trên soft |
-| `warning` / `.soft` | `#9A5B00` / `#FDF3E1` | Nên sửa | 5.43:1 / 4.93:1 |
-| `error` / `.soft` | `#C8312F` / `#FCEBEA` | Lỗi chặn | 5.34:1 / 4.63:1 |
+| `canvas` | `#E8E8EB` (chấm lưới `#D2D2D9`) | Nền canvas | |
+| `panel` | `#FAFAFB` (`panel-top` `#FFFFFF`) | Thanh trên, panel trái/phải | |
+| `surface` / `elevated` | `#FFFFFF` | Card, ô nhập, lớp nổi | |
+| `subtle` | `#F0F0F3` | Hàng hover, nhóm trong panel; `pressed` `#E7E7EC` | |
+| `border` | `#E2E2E7` | Viền panel, đường chia | trang trí, không mang nghĩa |
+| `border-strong` | `#8A8A96` | Viền ô nhập, control cần nhận biết | 3.27:1 trên panel |
+| `text` | `#17171C` | Chữ chính | 17.12:1 trên panel, 14.61:1 trên canvas |
+| `text-secondary` | `#52525C` | Nhãn, meta, nhãn frame trên canvas | 7.40:1 trên panel, 6.31:1 trên canvas |
+| `text-tertiary` | `#64646F` | Placeholder, gợi ý phím tắt | 5.60:1 trên panel, 4.78:1 trên canvas |
+| `accent` / `primary` | `#5B45E8` (hover `#4E38DB`, pressed `#4430C4`) | Viền chọn, focus ring, nút chính, link | 5.82:1 trên panel; chữ trắng trên primary 6.07:1 |
+| `accent-soft` | `#EEEBFD` | Hàng đang chọn, tab đang bật | chữ accent 5.18:1, chữ chính 15.26:1 |
+| `pin` | `#F5B83D` + viền 1.5px `pin-border` `#17171C` | Ghim góp ý | số trong ghim (`on-pin` `#17171C`) 10.04:1; viền tối 14.61:1 trên canvas |
+| `success` / `.soft` | `#1B7340` / `#E7F5EC` | Đạt, đã sửa | 5.63:1 trên panel, 5.23:1 trên soft |
+| `warning` / `.soft` | `#8F5400` / `#FDF3E1` | Nên sửa | 5.86:1 / 5.55:1 |
+| `error` / `.soft` | `#B92B29` / `#FCEBEA` | Lỗi chặn | 5.85:1 / 5.29:1 |
 
 Dark:
 
 | Token | Giá trị | Tương phản đã kiểm |
 |---|---|---|
-| `canvas.bg` | `#141413` | |
-| `panel.bg` | `#1F1F1D` | |
-| `panel.subtle` | `#292927` | |
-| `border.default` | `#33332F` | |
-| `text.primary` | `#EDEDEA` | 14.07:1 trên panel |
-| `text.secondary` | `#A9A9A3` | 6.99:1 trên panel, 7.80:1 trên canvas |
-| `text.tertiary` | `#8E8E88` | 5.01:1 trên panel, 5.60:1 trên canvas |
-| `accent` (chữ, viền) | `#7A9BFF` | 6.26:1 trên panel, 6.99:1 trên canvas |
-| `accent.fill` (nền nút) | `#3D66F0` | chữ trắng 4.82:1 |
-| `accent.soft` | `#1E2540` | chữ accent 5.71:1 |
-| `pin` | `#F5B83D` + viền `#141413` | 10.36:1 trên canvas |
-| `success` / `warning` / `error` | `#4CC27F` / `#E8A23A` / `#FF6B66` | 7.34 / 7.59 / 5.93 trên panel |
+| `canvas` | `#0C0C0F` (chấm lưới `#1E1E25`) | |
+| `panel` | `#141418` (`panel-top` `#18181D`) | |
+| `surface` / `elevated` / `subtle` / `pressed` | `#1A1A1F` / `#1E1E24` / `#212127` / `#2A2A31` | |
+| `border` / `border-strong` | `#24242B` / `#74747F` | border-strong 3.98:1 trên panel |
+| `text` | `#EDEDF0` | 15.72:1 trên panel, 16.72:1 trên canvas |
+| `text-secondary` | `#A6A6B0` | 7.61:1 trên panel, 8.09:1 trên canvas |
+| `text-tertiary` | `#8E8E99` | 5.67:1 trên panel, 6.03:1 trên canvas |
+| `accent` (chữ, viền) | `#9D8CFF` | 6.67:1 trên panel, 7.10:1 trên canvas |
+| `primary` (nền nút) | `#6B55F5` (hover `#5F48EC`, pressed `#5540DA`) | chữ trắng 4.95:1 |
+| `accent-soft` | `#231E3D` | chữ accent 5.76:1 |
+| `pin` | `#F5B83D` + viền `#0C0C0F` | số trong ghim 10.04:1 |
+| `success` / `warning` / `error` | `#4CC27F` / `#E8A23A` / `#FF6B66` | 8.16 / 8.45 / 6.60 trên panel |
 
 Quy tắc màu:
-- Màu nhấn chỉ cho: phần tử đang chọn, focus, nút chính duy nhất của hộp thoại, link. Không tô màu nhấn cho icon trang trí.
-- Đỏ, vàng, xanh chỉ cho trạng thái bộ kiểm và comment, luôn kèm icon và chữ.
+- Màu nhấn (tím iris) chỉ cho: phần tử đang chọn, focus, nút chính duy nhất của hộp thoại, link. Không tô màu nhấn cho icon trang trí.
+- Đỏ, vàng, xanh chỉ cho trạng thái bộ kiểm và góp ý, luôn kèm icon và chữ.
+- Overlay Inspect (`--ov-*`) lấy từ chính các token trên theo theme của app đang xem, không theo theme Studio.
 - Theme theo hệ thống mặc định, đổi được trong menu; nhớ lựa chọn.
 
 ### 1.2 Chữ
 
 - Font UI: **Inter** (đủ dấu tiếng Việt), đóng gói cục bộ, không tải từ CDN.
 - Font số đo, mã màu, mã lỗi: **JetBrains Mono** 12, `font-variant-numeric: tabular-nums` cho mọi số thay đổi (zoom %, toạ độ) để không nhảy bề rộng.
-- Thang: 12 (meta, nhãn panel), 13 (nội dung panel, mặc định), 14 (tiêu đề nhóm), 16 (tiêu đề hộp thoại), 20 (tiêu đề trang chủ). Độ đậm 400 và 600, thêm 500 cho nhãn tab.
+- Thang: 12 (meta, nhãn panel), 13 (nội dung panel, mặc định), 14 (tiêu đề nhóm), 16 (tiêu đề hộp thoại), 20 (tiêu đề trang chủ), 28 (display). Độ đậm 400 và 600.
 - Sentence case cho mọi nhãn. Không viết hoa toàn bộ.
 
-### 1.3 Khoảng cách, bo góc, bóng, icon
+### 1.3 Khoảng cách, bo góc, độ cao, icon
 
-- Thang khoảng cách 4/8/12/16/24/32.
-- Bo góc: 6 (ô nhập, nút nhỏ), 8 (nút, card nhỏ), 12 (card project, hộp thoại), full (chip, ghim).
-- Bóng: chỉ cho popover, menu, hộp thoại, toast: `0 8px 24px rgba(20,20,19,0.12), 0 1px 2px rgba(20,20,19,0.08)`. Panel cố định dùng viền, không bóng. Frame trên canvas có bóng rất nhẹ `0 1px 3px rgba(20,20,19,0.10)` để tách khỏi nền.
+- Thang khoảng cách 4/8/12/16/24/32/48.
+- Bo góc: 6 (ô nhập, nút nhỏ), 8 (nút, card nhỏ, popover), 12 (card project), 16 (hộp thoại), full (chip, ghim).
+- Độ cao (elevation) 0 đến 4, mỗi mức có vật liệu và bóng riêng, tất cả là token `shadow.*`:
+
+| Mức | Dùng cho | Vật liệu | Bóng |
+|---|---|---|---|
+| E0 | Nền canvas | `canvas` + lưới chấm | không |
+| E1 | Thanh trên, panel cố định | gradient dọc rất nhẹ `panel-top` đến `panel`, viền sáng mép trên | `shadow.e1`; panel dùng thêm `shadow.panel-start/end`, thanh trên dùng `shadow.bar` |
+| E2 | Card, frame trên canvas | `surface`, viền `border` | `shadow.e2`; frame dùng `shadow.frame` |
+| E3 | Lớp nổi: minimap, thanh nổi, toast | kính mờ | `shadow.e3` |
+| E4 | Popover, menu, bảng lệnh, hộp thoại | kính mờ | `shadow.e4` |
+
+- Kính mờ: nền `elevated` ở độ đặc 88% (`glass.alpha`), `backdrop-filter: blur(20px)` (`blur.glass`) và `saturate(1.5)` (`glass.saturate`). Màn che sau hộp thoại: `blur.scrim` 6px.
+- Focus: vòng 2 px `accent` cách 2 px, kèm `shadow.focus` (viền loá 6 px, 22% accent). `shadow.glow` chỉ cho nút chính nổi bật và viền chọn frame.
 - Icon chrome: **Lucide**, nét 1.5, cỡ 16 trong panel và 20 trên thanh trên. Một bộ duy nhất cho chrome. Không trộn với Material Symbols (bộ đó dành cho thiết kế của app).
 
 ### 1.4 Chuyển động
 
-- Camera bay tới frame: 240 ms, `cubic-bezier(0.2, 0, 0, 1)`.
-- Panel mở/đóng: 160 ms. Popover: 120 ms opacity + dịch 4 px.
-- Hover và bấm chỉ đổi màu nền hoặc opacity. Không scale, không nảy.
-- `prefers-reduced-motion`: camera nhảy thẳng, không bay.
+Chỉ animate `transform` và `opacity` (cộng `width`, `height` của overlay khi camera bay). Hover và bấm đổi nền hoặc opacity, không nảy.
+
+| Thành phần | Trigger | Thời lượng (token) | Easing |
+|---|---|---|---|
+| Hover, bấm, đổi màu nền | Con trỏ | 120 ms (`motion.duration.fast`) | `standard` |
+| Panel mở/đóng, nội dung tab, chip trạng thái | Bấm | 160 ms (`base`) | `standard` |
+| Thumb của nhóm segmented, hộp thoại và bảng lệnh vào | Bấm, mở | 200 ms (`moderate`) | `spring` |
+| Camera bay tới frame, tới ghim | Phím, bấm, bảng lệnh | 240 ms (`camera`) | `standard` (`cubic-bezier(0.2, 0, 0, 1)`) |
+| Trượt màn (prototype) | Bấm vùng nhận | 240 ms (`slide`) | `standard` |
+| Viền loé khi frame đổi | `frame.changed` | 400 ms (`flash`) | `standard` |
+| Popover, menu vào | Mở | 120 ms (`fast`): opacity + dịch 4 px | `standard`; thoát dùng `exit` |
+| Tooltip | Rê chuột hoặc focus | trễ 400 ms (`motion.delay.tooltip`), vào 120 ms | `standard` |
+| Xoay chờ, shimmer khung chờ | Đang tải | 800 ms (`spin`), 1600 ms (`shimmer`) | tuyến tính, lặp |
+
+- `prefers-reduced-motion`: mọi thời lượng về 0 ms và animation tắt; camera nhảy thẳng tới đích, không bay.
+- Test giữ ba ngoại lệ dài hơn 200 ms: camera 240 ms, trượt màn 240 ms, loé 400 ms.
 
 ## 2. Trang chủ
 

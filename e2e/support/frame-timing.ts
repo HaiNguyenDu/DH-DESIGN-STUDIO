@@ -8,6 +8,8 @@ export interface FrameStats {
   maxMs: number;
   /** Tỉ lệ khung có delta > 2 chu kỳ (khung bị rớt). */
   jankRatio: number;
+  /** Các delta rAF (ms) theo thứ tự đo, để tính tỉ lệ lỡ khung theo một chu kỳ rảnh khác (`missedRatio`). */
+  deltas: number[];
 }
 
 /**
@@ -50,6 +52,15 @@ export function summarise(deltas: number[]): FrameStats {
     medianMs: period,
     p95Ms: at(0.95),
     maxMs: sorted[sorted.length - 1] ?? 0,
+    deltas,
     jankRatio: sorted.length === 0 ? 0 : sorted.filter((delta) => delta > period * 2).length / sorted.length,
   };
+}
+
+/**
+ * "Lỡ khung so với ngân sách 16,7 ms": tỉ lệ delta rAF vượt 1,5 lần chu kỳ rảnh (60 Hz: 16,7 ms; 100 Hz: 10 ms).
+ * Dùng chu kỳ rảnh đo ngay trước đó (`idlePeriod`), không dùng trung vị của chính lần đo vì pan nặng có thể kéo trung vị lên.
+ */
+export function missedRatio(stats: FrameStats, idleMs: number): number {
+  return stats.deltas.length === 0 ? 0 : stats.deltas.filter((delta) => delta > idleMs * 1.5).length / stats.deltas.length;
 }

@@ -17,7 +17,14 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /webkit\.spec\.ts$/ },
     // WebKit chỉ chạy test cử chỉ Safari bằng sự kiện tổng hợp (Playwright WebKit không sinh được gesture thật).
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /webkit\.spec\.ts$/ },
+    // Ngoài ra chạy các E2E của US-14, US-15 (e4-canvas) và US-20 đến US-22, US-30 đến US-33 (e6-inspect, e7-comments): chọn theo
+    // mã US trong tên test. Phần WebKit không làm được thì test.skip theo browserName, kèm lý do (clipboard, CDP pinch).
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testMatch: [/webkit\.spec\.ts$/, /e4-canvas\.spec\.ts$/, /e6-inspect\.spec\.ts$/, /e7-comments\.spec\.ts$/],
+      grep: /US-(14|15|20|21|22|30|31|32|33)\b|WebKit/,
+    },
   ],
   webServer: [
     {

@@ -101,31 +101,55 @@ Thư viện chính:
 - Tính tập frame nhìn thấy: giao hộp frame (toạ độ thế giới) với vùng nhìn mở rộng 25%.
 - Frame ngoài vùng nhìn: không render gì ngoài khung giữ chỗ.
 - Frame trong vùng nhìn:
-  - `z < 0.35`: `<img>` ảnh chụp. Chọn mức ảnh theo `z × devicePixelRatio`: 0.25×, 1×, 2× (sinh sẵn bằng sharp).
-  - `z ≥ 0.35`: `<iframe>` thật, tối đa 8 iframe sống (LRU). Vượt quá thì frame xa tâm nhất trả về ảnh.
-- Đổi ảnh sang iframe: tạo iframe ẩn chồng đúng vị trí, chờ runtime báo `ready` (font và ảnh đã tải), rồi mới hiện và gỡ ảnh. Không nhấp nháy.
+  - `z < 0.35`: `<img>` ảnh chụp. Mức ảnh chọn theo `z × devicePixelRatio` của camera đã đứng yên: ≤ 0.25 dùng 0.25×, ≤ 1 dùng 1×, cao hơn dùng 2× (`imageLevel` trong `lod.ts`). 2× là PNG chụp gốc; 1× và 0.25× là WebP sinh từ ảnh 2× bằng sharp, kích thước `round(rộng × tỉ lệ)` × `round(cao × tỉ lệ)`.
+  - `z ≥ 0.35`: `<iframe>` thật cho frame trong vùng nhìn, ưu tiên gần tâm.
+- Giữ iframe theo LRU (hàm thuần `chooseModes` trong `lod.ts`, có `previous` và trả `live` theo thứ tự cũ nhất trước):
+  - Frame vừa ra khỏi vùng nhìn vẫn giữ iframe nếu tổng iframe sống chưa quá 8. Nhờ vậy pan ra rồi về trong giới hạn thì iframe không nạp lại.
+  - Vượt 8 thì bỏ iframe dùng lâu nhất, ưu tiên frame ngoài vùng nhìn, rồi frame xa tâm nhất. Dưới 35% thì bỏ hết iframe.
+  - Không bao giờ quá 8 iframe sống; pan đi rồi về cùng chỗ thì tập iframe không đổi.
+- Đổi ảnh sang iframe: tạo iframe ẩn chồng đúng vị trí và đúng kích thước, chờ runtime báo `ready` (font và ảnh đã tải), rồi mới hiện và gỡ ảnh. Đổi iframe về ảnh: giữ iframe cho tới khi ảnh đã `decode()` xong rồi thêm một rAF mới gỡ. Đổi mức ảnh, phiên bản hay theme cũng giữ ảnh cũ tới khi ảnh mới decode xong. Không nhấp nháy, không có khung nào `frame-slot` rỗng; ảnh và iframe lệch ≤ 0.5 px mỗi cạnh ở zoom 100%.
+- Camera bay (N, ⇧N, vừa frame, ⇧1, ⇧2, bấm thread) kéo dài `--dur-camera` (240 ms). `prefers-reduced-motion: reduce` đưa token về 0 nên camera tới đích ở rAF kế tiếp.
 - Mục tiêu: 60 fps khi pan/zoom với `fixtures/perf-project` (60 frame) trên MacBook M1, Chrome mới nhất. Đo bằng delta giữa các `requestAnimationFrame` trong Playwright (mục 10).
 
 ### 3.4 Sự kiện qua iframe
 
-- Ở chế độ Xem: một lớp chắn trong suốt phủ lên mọi iframe, canvas nhận hết sự kiện.
-- Ở chế độ Inspect, Comment, và khi tương tác trong frame: runtime trong iframe bắt `wheel` và `gesture*`, chuyển về cửa sổ cha bằng `postMessage` (kèm toạ độ đã đổi sang toạ độ cha) và `preventDefault()`. Ngoại lệ: vùng `.scroll` của frame đang được cuộn bằng cuộn thường khi ở chế độ tương tác.
-- Không để zoom gốc của trình duyệt chen vào khi con trỏ đi ra/vào iframe giữa chừng một cú chụm: gesture đang diễn ra thì giữ lớp chắn cho tới `gestureend` hoặc 200 ms không có sự kiện.
+- Chế độ Xem (V): lớp chắn trong suốt phủ mọi iframe (iframe `pointer-events: none`), canvas nhận hết sự kiện.
+- Chế độ Inspect (I) và Góp ý (C): iframe đã `ready` nhận con trỏ. Runtime bắt `wheel` (cả `ctrlKey`), `gesturestart/change/end` và `keydown/keyup` (listener capture, `passive: false`), gọi `preventDefault()` rồi gửi về cửa sổ cha bằng `postMessage` kèm toạ độ đã đổi sang toạ độ cửa sổ cha (`frameToWindow` trong `forward.ts`). Camera xử lý các sự kiện chuyển tiếp qua cùng một đường với sự kiện thật trên canvas (`createCameraGestures`). Phím đang gõ trong ô nhập thì runtime để yên, trừ tổ hợp ⌘/Ctrl.
+- Phím chuyển tiếp được dispatch thành `KeyboardEvent` trên phần tử canvas nên mọi phím tắt (V/I/C, N, ⌘\, ⌥ để đo, Esc) chạy cả khi focus đang ở trong iframe.
+- Cú chụm đang diễn ra giữ lớp chắn (`is-shielded`) tới `gestureend` hoặc 200 ms không có sự kiện, để zoom gốc của trình duyệt không chen vào khi con trỏ đi ra/vào iframe giữa chừng. Wheel kèm Control tính là một sự kiện của cú chụm.
+- Ở Inspect và Góp ý, bấm vào frame đang hiện ảnh thì camera bay vừa frame đó để frame thành iframe.
+- Esc theo thứ tự: đóng ô soạn hoặc popover, bỏ chọn phần tử, về chế độ Xem, bỏ chọn frame (`escapeAction` trong `modes.ts`).
 
 ## 4. Phục vụ frame và runtime
 
 - Frame được phục vụ ở **origin riêng** `http://127.0.0.1:4318/<workspace>/<project>/...`, khác cổng với app (4317). Chính sách bảo mật nội dung (CSP) cho frame: `default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'`. CSP đồng thời ép luật "không tài nguyên từ mạng".
 - Khi trả HTML của frame, server chèn trước `</body>`: `<script src="/__studio/runtime.js" data-frame="S07" data-mode="canvas"></script>`. File nguồn không chứa script này.
 - iframe: `sandbox="allow-scripts allow-same-origin"` (same-origin ở đây là với origin 4318, không phải app).
-- Runtime (`packages/frame-runtime`, < 15 KB nén) làm:
+- Runtime (`packages/frame-runtime`, bundle < 15 KB nén, hiện khoảng 3,3 KB gzip, không có zod; test kích thước ở `runtime-size.test.ts`) làm:
   - báo `ready` khi `document.fonts.ready` và mọi ảnh đã tải;
-  - hit-test theo `data-node` gần nhất, gửi hộp (rect) và style tính sẵn cho cha vẽ overlay;
-  - tra token ngược: map giá trị tính được → tên biến CSS, từ `tokens.css` đã nạp;
+  - hit-test theo `data-node` gần nhất, gửi hộp (rect) và style tính sẵn (kèm `data-role`, `data-nav`) cho cha vẽ overlay;
+  - tra token ngược: đọc custom property khai báo trong stylesheet đã nạp, lấy giá trị tính được cho `data-theme` hiện tại, chuẩn hoá màu về hex rồi map giá trị → tên biến (hai biến trùng giá trị thì ưu tiên biến khai báo trong khối `[data-theme]`). Bảng dựng lại khi nhận `set-theme`; đang chọn phần tử thì runtime gửi lại `inspect` với hex và token mới;
   - giải neo comment: `node` → rect; không có thì tìm theo `textQuote`;
-  - prototype: bắt click trên `[data-nav]`, báo cha chuyển màn;
-  - chuyển tiếp wheel/gesture (mục 3.4);
+  - prototype: bắt click trên `[data-nav]`, báo cha chuyển màn (ở Inspect và Góp ý thì chặn click thật của trang);
+  - chuyển tiếp wheel/gesture/phím (mục 3.4);
   - báo lỗi JS, ảnh hỏng, font thiếu.
-- Giao thức `postMessage` có kiểu trong `packages/contract/src/runtime-messages.ts`, có `version`. Cha kiểm `event.origin`.
+- Giao thức `postMessage` có kiểu trong `packages/contract/src/runtime-messages.ts` (`RUNTIME_PROTOCOL_VERSION = 1`). Cha chỉ nhận tin qua `acceptRuntimeMessage`: đúng `event.origin` (cổng 4318), đúng `contentWindow` của iframe, đúng `source` và `version`; runtime nhận tin từ cha qua `acceptAppMessage` (đúng cửa sổ cha, đúng origin của app, đúng `version`). Runtime chỉ gắn handler khi frame nằm trong iframe.
+- Tin runtime → app:
+
+| `type` | Dữ liệu | Khi nào |
+|---|---|---|
+| `ready` | | Font và ảnh đã tải |
+| `error` | `message` | Lỗi JS, ảnh hỏng, font thiếu |
+| `hover` | `target`: hộp node hoặc `null` | Con trỏ đổi node ở Inspect/Góp ý; `null` khi rời iframe |
+| `select` | `target`: thông tin node (rect, chữ, style, token, `role`, `nav`) | Bấm ở Inspect |
+| `inspect` | `target` | Trả lời `inspect-node`, `select-relative`, `set-theme` khi đang chọn |
+| `anchor-hit` | `point` trong frame, `target` node gần nhất | Bấm ở Góp ý |
+| `anchors-resolved` | `results[]`: `id`, `byNode`, `byText` | Trả lời `resolve-anchors` |
+| `wheel` | `deltaX/Y`, `deltaMode`, toạ độ cửa sổ cha, phím bổ trợ | Wheel (cả Control) ở Inspect/Góp ý |
+| `gesture` | `phase` (`start`/`change`/`end`), `scale`, `rotation`, toạ độ | `gesture*` của Safari |
+| `key` | `phase` (`down`/`up`), `key`, `code`, `repeat`, phím bổ trợ | Phím trong iframe |
+
+- Tin app → runtime: `set-theme`, `set-mode`, `inspect-node`, `select-relative` (`parent`, `child`, `prev`, `next`, bỏ qua phần tử không có `data-node`), `resolve-anchors`, `clear`.
 
 ## 5. Server
 
@@ -145,8 +169,9 @@ Thư viện chính:
 ### 5.2 Renderer pool
 
 - Một Chromium sống lâu, 2 đến 4 page, hàng đợi có ưu tiên (frame nhìn thấy > frame bẩn khác > việc nền).
-- Việc của mỗi lần render một frame: tải với `deviceScaleFactor: 2` đúng kích thước thiết bị → chờ runtime `ready` → chụp PNG → sinh mức ảnh 0.25×, 1× (WebP) → chạy checks trên cùng page → ghi `.studio/snapshots/<frame>/<version>/<theme>@{2x,1x,0.25x}` và `.studio/checks/<frame>/<version>/<theme>.json`. Mỗi (phiên bản, theme) chụp riêng; project có `themes: ["light","dark"]` thì mỗi frame có hai ảnh.
-- Kết quả theo (phiên bản, theme); đã có thì không render lại. Hàng đợi ưu tiên frame đang xem ở theme đang xem. Frame treo, ném lỗi hay thiếu file chỉ ra bản ghi lỗi `{code, file, message}` của riêng frame đó, pool vẫn chạy.
+- Việc của mỗi lần render một frame: tải với `deviceScaleFactor: 2` đúng kích thước thiết bị → chờ runtime `ready` → chụp PNG → sinh mức ảnh 0.25×, 1× (WebP, sharp) → thu bản đồ node ngay trong page → chạy checks trên cùng page → ghi `.studio/snapshots/<frame>/<version>/<theme>@{2x,1x,0.25x}`, `.studio/nodes/<frame>/<version>/<theme>.json` và `.studio/checks/<frame>/<version>/<theme>.json`. Mỗi (phiên bản, theme) chụp riêng; project có `themes: ["light","dark"]` thì mỗi frame có hai ảnh.
+- Bản đồ node (`FrameNodes` trong `packages/contract/src/nodes.ts`): rect (toạ độ frame, px) và chữ của mọi phần tử `data-node`. Chữ đã gộp khoảng trắng và cắt ≤ 200 ký tự, không cắt giữa cặp surrogate. Id trùng thì lấy cái đầu; id sai dạng `NodeId` bị bỏ. Thu sau khi chụp ảnh và trước khi chạy checks, nên khớp với ảnh. Server dùng bản đồ này để giải neo comment khi frame chưa có iframe (`pins` trong `GET comments`).
+- Kết quả theo (phiên bản, theme); đã có đủ ba mức ảnh, `checks` và `nodes` thì không render lại (kể cả sau khi khởi động lại server với cùng `STUDIO_HOME`; lần quét đầu không phát `frame.snapshot`). Hàng đợi ưu tiên frame đang xem ở theme đang xem. Frame treo, ném lỗi hay thiếu file chỉ ra bản ghi lỗi `{code, file, message}` của riêng frame đó, pool vẫn chạy.
 - Mục tiêu: frame đổi → iframe đang mở cập nhật ≤ 500 ms; ảnh chụp và kết quả kiểm ≤ 3 s.
 
 ### 5.3 API REST (cổng 4317, chỉ `127.0.0.1`)
@@ -162,19 +187,26 @@ Thư viện chính:
 | GET | `/api/projects/:ws/:p/frames/:id/checks[?theme=]` | Kết quả kiểm của phiên bản hiện tại; không có `theme` thì theo theme đầu của `project.themes` |
 | POST | `/api/projects/:ws/:p/frames/:id/status` | Đổi trạng thái màn (kiểm cổng chặn) |
 | POST | `/api/projects/:ws/:p/frames/:id/waivers` | Thêm miễn trừ |
-| GET/POST | `/api/projects/:ws/:p/comments` | Đọc / tạo thread |
-| POST | `/api/projects/:ws/:p/comments/:id/messages` | Trả lời |
-| PATCH | `/api/projects/:ws/:p/comments/:id` | Đổi trạng thái |
+| GET | `/api/projects/:ws/:p/comments[?theme=]` | `{ comments: Comment[], pins: Record<id, { point, via, changed, pending }> }`; `pins` là vị trí ghim đã giải neo trên bản đồ node của phiên bản hiện tại (`pending: true` là chưa có bản đồ, dùng `framePoint`) |
+| POST | `/api/projects/:ws/:p/comments` | Tạo thread. Body `{ frame, anchor: { node, offset, framePoint, textQuote? }, body }`; server đặt `id` (ULID), `frameVersion` hiện tại, `status: open`, `createdBy` và tin đầu kind `human` |
+| POST | `/api/projects/:ws/:p/comments/:id/messages` | Trả lời. Body `{ body }` |
+| PATCH | `/api/projects/:ws/:p/comments/:id` | Đổi trạng thái. Body `{ status, reason? }`; `wontfix` bắt buộc có `reason` (thành một tin), chỉ human đặt `closed` |
 | GET | `/api/projects/:ws/:p/reviews` | Các vòng review |
 | GET | `/api/projects/:ws/:p/compare?frame=S07&a=<ver>&b=<ver>` | Ảnh khác biệt và % thay đổi |
 | GET | `/snapshots/:ws/:p/:frame/:version/:level[?theme=]` | Ảnh chụp (cùng quy tắc `theme` mặc định) |
 | POST | `/api/projects/:ws/:p/exports/static` · `/figma-plan` | Xuất |
 
+Mọi lần ghi comment dùng ghi nguyên tử (file tạm rồi đổi tên), xếp hàng theo từng comment và đọc bản hiện tại từ đĩa trước khi ghi, nên không đè lên lần agent sửa tay. Lỗi: 404 (`COMMENT_NOT_FOUND`), 403 (`COMMENT_FORBIDDEN`), 400 (`REASON_REQUIRED`, body sai schema).
+
+`GET /snapshots/...` trả `image/png` cho mức 2× và `image/webp` cho 1× và 0.25×.
+
 ### 5.4 Sự kiện WebSocket
 
-`project.created`, `project.updated`, `project.error`, `frame.changed { id, version }`, `frame.snapshot { id, version, levels }`, `frame.checks { id, version, counts }`, `comment.created`, `comment.updated`, `review.updated`, `server.busy { queue }`. Client → server: `viewport.visible { frames, project?, theme? }`. `project` bỏ trống thì áp cho mọi project có frame đó; `theme` bỏ trống thì giữ theme đang xem, và nếu chưa từng gửi thì dùng theme đầu tiên của `project.themes`.
+`project.created`, `project.updated`, `project.error`, `frame.changed { id, version }`, `frame.snapshot { id, version, theme, levels: ["2x","1x","0.25x"] }`, `frame.checks { id, version, counts }`, `comment.created { project, id }`, `comment.updated { project, id }`, `review.updated`, `server.busy { queue }`. Client → server: `viewport.visible { frames, project?, theme? }`. `project` bỏ trống thì áp cho mọi project có frame đó; `theme` bỏ trống thì giữ theme đang xem, và nếu chưa từng gửi thì dùng theme đầu tiên của `project.themes`.
 
 Mọi tin nhắn có dạng `{ event, data }`; `data` của sự kiện về frame mang thêm `project` (`<ws>/<slug>`) và `theme`. Sự kiện `frame.error { project, id, version, theme, code, file, message }` báo frame render lỗi (chỉ frame đó). Event lạ hoặc chuỗi không phải JSON bị bỏ qua, kết nối vẫn mở.
+
+`comment.*` chỉ phát đúng một lần cho mỗi thay đổi hợp lệ của file comment, dù thay đổi đến từ API hay do agent sửa tay (watcher): core đọc lại file, so với bản trong index rồi mới phát `created` (chưa có trong index) hoặc `updated`. File sai schema giữ bản hợp lệ gần nhất và phát `project.error`. Client nạp lại danh sách comment khi nhận `comment.*` hoặc `frame.snapshot`.
 
 Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại xong thì tải lại phần dữ liệu thay đổi theo `sinceVersion`.
 
@@ -230,6 +262,6 @@ Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại 
 | Unit (Vitest) | Toán camera, tính bố cục canvas, build token, từng luật kiểm với HTML mẫu đạt/không đạt, neo comment, tính phiên bản |
 | Contract | Mọi file trong `fixtures/` qua schema; migration giữa các `schemaVersion` |
 | Tích hợp | Server + watcher: sửa file → nhận `frame.changed` → ảnh chụp mới → kết quả kiểm |
-| E2E (Playwright Test) | US trong 01-product.md. Cử chỉ: Chromium dùng `page.mouse.wheel` + `Control` cho logic camera và CDP `Input.synthesizePinchGesture` (nguồn chuột) để kiểm trang không bị zoom (`visualViewport.scale` giữ 1); WebKit của Playwright chỉ có `GestureEvent` nên test bằng sự kiện `gesture*` tổng hợp, Safari thật kiểm bằng checklist tay. Cùng comment, prototype, review so sánh |
-| Hiệu năng | `fixtures/perf-project` 60 frame: pan/zoom 2,5 s đo bằng delta giữa các `requestAnimationFrame` (hàm đo ở `e2e/support/frame-timing.ts`), p95 ≤ 1,5 lần chu kỳ rảnh và khung rớt (> 2 chu kỳ) ≤ 5%; chạy Chrome có giao diện (`PERF_CHROME=1`) cho số liệu thật, đối chứng CDP Tracing khi cần; mở project < 1.5 s khi đã có cache |
+| E2E (Playwright Test) | US trong 01-product.md. Project `chromium` chạy mọi spec (trừ `*webkit.spec.ts`); project `webkit` chạy US-14, US-15, US-20 đến US-22, US-30 đến US-33 (chọn theo mã US trong tên test, `grep` ở `playwright.config.ts`) cộng `e4-gesture-webkit.spec.ts`. Phần WebKit không làm được thì `test.skip` theo `browserName` kèm lý do: đọc clipboard, CDP pinch, vòng Tab (Safari mặc định bỏ nút khi Tab), ảnh chuẩn. Cử chỉ: Chromium dùng `page.mouse.wheel` + `Control` cho logic camera và CDP `Input.synthesizePinchGesture` (nguồn chuột) để kiểm trang không bị zoom (`visualViewport.scale` giữ 1); WebKit của Playwright chỉ có `GestureEvent` nên test bằng sự kiện `gesture*` tổng hợp, Safari thật kiểm bằng checklist tay. Cùng comment, prototype, review so sánh |
+| Hiệu năng | `fixtures/perf-project` 60 frame, đo bằng delta giữa các `requestAnimationFrame` (hàm đo ở `e2e/support/frame-timing.ts`). Ba kịch bản 2,5 s (pan xem toàn bộ, zoom xem toàn bộ, pan ở 40% với iframe thật): p95 ≤ 1,5 lần chu kỳ rảnh và khung rớt (> 2 chu kỳ) ≤ 5%. **Trace 10 s liên tục** trộn pan và chụm, có đoạn đứng ở 40% với iframe thật: **khung lỡ** là khung có delta rAF > 1,5 lần chu kỳ rảnh (chu kỳ rảnh đo 1,5 s ngay trước trace; 60 Hz là 16,7 ms nên ngưỡng 25 ms), tỉ lệ khung lỡ phải < 5%, iframe sống luôn ≤ 8 (`missedRatio` trong `frame-timing.ts`). Chạy Chrome có giao diện (`PERF_CHROME=1`) cho số liệu thật, đối chứng CDP Tracing khi cần. **Mở project đã có cache** < 1,5 s: sau khi mọi ảnh của perf-project có đủ (cả hai theme), khởi động lại server với cùng `STUDIO_HOME` (`SIGUSR2` vào `e2e/support/serve.mjs`, không xoá `.studio`), đo từ `page.goto` tới lúc mọi `img` của frame trong vùng nhìn có `complete` và `naturalWidth > 0` trên Chromium headless; renderer không được gọi lại và không có `frame.snapshot` nào trong 2 s đầu |
 | Hồi quy giao diện Studio | Ảnh chụp chuẩn của trang chủ, canvas, từng panel ở sáng/tối; so bằng pixelmatch, ngưỡng 0.1% |

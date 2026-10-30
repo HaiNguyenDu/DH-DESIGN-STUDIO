@@ -1,10 +1,15 @@
 import type {
   CanvasResponse,
+  Comment,
+  CommentsResponse,
+  CreateCommentBody,
   CreateProjectBody,
   CreateWorkspaceBody,
+  PatchCommentBody,
   PatchProjectBody,
   Project,
   ProjectSummary,
+  SnapshotLevelName,
   Workspace,
   WorkspaceSummary,
 } from '@studio/contract';
@@ -50,8 +55,16 @@ export const api = {
   patchProject: (ws: string, project: string, body: PatchProjectBody) => request<Project>('PATCH', `/api/projects/${enc(ws)}/${enc(project)}`, body),
   getCanvas: (ws: string, project: string, theme?: string) =>
     request<CanvasResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/canvas${theme ? `?theme=${theme}` : ''}`),
+  /** Góp ý của project kèm vị trí ghim tính trên bản đồ node của `theme`. */
+  listComments: (ws: string, project: string, theme?: string) =>
+    request<CommentsResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/comments${theme ? `?theme=${theme}` : ''}`),
+  createComment: (ws: string, project: string, body: CreateCommentBody) => request<Comment>('POST', `/api/projects/${enc(ws)}/${enc(project)}/comments`, body),
+  addCommentMessage: (ws: string, project: string, id: string, body: string) =>
+    request<Comment>('POST', `/api/projects/${enc(ws)}/${enc(project)}/comments/${enc(id)}/messages`, { body }),
+  setCommentStatus: (ws: string, project: string, id: string, body: PatchCommentBody) =>
+    request<Comment>('PATCH', `/api/projects/${enc(ws)}/${enc(project)}/comments/${enc(id)}`, body),
 };
 
-/** Ảnh chụp 2× của (frame, phiên bản, theme). */
-export const snapshotUrl = (ws: string, project: string, frame: string, version: string, theme: string): string =>
-  `/snapshots/${enc(ws)}/${enc(project)}/${enc(frame)}/${version}/2x?theme=${theme}`;
+/** Ảnh chụp của (frame, phiên bản, theme) ở mức `level` (mặc định 2x). */
+export const snapshotUrl = (ws: string, project: string, frame: string, version: string, theme: string, level: SnapshotLevelName = '2x'): string =>
+  `/snapshots/${enc(ws)}/${enc(project)}/${enc(frame)}/${version}/${level}?theme=${theme}`;

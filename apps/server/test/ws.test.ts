@@ -70,7 +70,7 @@ describe('AC16: WS /ws trên 4317', () => {
     expect(changed.data).toEqual({ project: REF, id: 'S03', version: expect.stringMatching(/^[0-9a-f]{12}$/) });
     const version = changed.data.version as string;
     const snapshot = await client.waitFor('frame.snapshot', (data) => data.id === 'S03' && data.version === version, { from: mark });
-    expect(snapshot.data).toEqual({ project: REF, id: 'S03', version, theme: 'light', levels: ['2x'] });
+    expect(snapshot.data).toEqual({ project: REF, id: 'S03', version, theme: 'light', levels: ['2x', '1x', '0.25x'] });
     const checks = await client.waitFor('frame.checks', (data) => data.id === 'S03' && data.version === version, { from: mark });
     expect(checks.data).toEqual({ project: REF, id: 'S03', version, theme: 'light', counts: { block: 0, should: 0, hint: 0 } });
   });

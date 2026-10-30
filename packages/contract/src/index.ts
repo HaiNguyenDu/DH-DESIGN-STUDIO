@@ -14,5 +14,8 @@ export * from './token-tree.js';
 export * from './token-bundle.js';
 export * from './json-schema.js';
 export * from './checks.js';
+export * from './nodes.js';
 export * from './api.js';
 export * from './events.js';
+export * from './anchor.js';
+export * from './runtime-messages.js';

@@ -4,6 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runChecks } from '@studio/checks';
 import { injectRuntime, RUNTIME_ROUTE, runtimeFile } from '@studio/frame-runtime';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
+import { collectNodes } from './node-map.js';
+import { buildSnapshotImages } from './snapshot-images.js';
 import { RenderError, type FrameRenderer, type RenderOutput, type RenderRequest } from './types.js';
 
 export interface ChromiumPoolOptions {
@@ -141,6 +143,8 @@ export class ChromiumPool implements FrameRenderer {
       if (scriptErrors.length > 0) throw new RenderError('RENDER_SCRIPT_ERROR', file, `Lỗi script trong frame: ${scriptErrors[0]}`);
 
       const png = await page.screenshot({ type: 'png', animations: 'disabled', caret: 'hide' });
+      const ref = { frame: request.frame, version: request.version, theme: request.theme };
+      const nodes = await collectNodes(page, ref);
       const checks = await runChecks(page, {
         frame: request.frame,
         version: request.version,
@@ -148,7 +152,7 @@ export class ChromiumPool implements FrameRenderer {
         device: request.device,
         projectDir: request.projectDir,
       });
-      return { png, checks };
+      return { images: await buildSnapshotImages(png, request.width, request.height), checks, nodes };
     })();
 
     try {

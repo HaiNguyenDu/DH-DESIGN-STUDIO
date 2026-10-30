@@ -18,6 +18,6 @@ export class SnapshotsController {
     @Query({ schema: ThemeQuerySchema }) query: { theme?: 'light' | 'dark' },
   ) {
     const file = await this.core.getSnapshotFile(params.ws, params.p, params.frame, params.version, params.level, query.theme);
-    return new StreamableFile(createReadStream(file), { type: 'image/png' });
+    return new StreamableFile(createReadStream(file), { type: params.level === '2x' ? 'image/png' : 'image/webp' });
   }
 }
