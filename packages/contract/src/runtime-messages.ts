@@ -10,7 +10,7 @@ export const RUNTIME_PROTOCOL_VERSION = 1 as const;
 export const RUNTIME_SOURCE = 'studio-runtime' as const;
 export const APP_SOURCE = 'studio-app' as const;
 
-export type RuntimeMode = 'view' | 'inspect' | 'comment';
+export type RuntimeMode = 'view' | 'inspect' | 'comment' | 'prototype';
 export type RuntimeTheme = 'light' | 'dark';
 
 export interface KeyModifiers {
@@ -43,6 +43,24 @@ export interface NodeInfo extends NodeBox {
   nav?: string;
 }
 
+/** Vùng bấm được (`[data-nav]`) trong frame ở chế độ Prototype; `rect` ở toạ độ viewport của frame. */
+export interface Hotspot {
+  rect: AnchorRect;
+  /** Bo góc của vùng (px), để app vẽ viền loé đúng hình. */
+  radius: number;
+  /** Giá trị `data-nav`: mã frame đích hoặc `back`. */
+  target: string;
+  /** `data-nav-transition` của vùng; thiếu hoặc lạ thì `slide`. */
+  transition: NavTransition;
+  /** `data-node` gần nhất của vùng; rỗng nếu không có. */
+  node: string;
+  /** Nhãn của vùng: `aria-label`, không có thì chữ của vùng, không có nữa thì `node`. */
+  label: string;
+}
+
+/** Cách chuyển cảnh khai báo ở `data-nav-transition`. */
+export type NavTransition = 'slide' | 'slide-up' | 'fade' | 'none';
+
 /** Một anchor cần giải; `id` là id comment để ghép kết quả. */
 export interface AnchorQuery {
   id: string;
@@ -69,6 +87,12 @@ export interface RuntimeMessageMap {
   /** Bấm ở chế độ Góp ý: node gần nhất có `data-node` và điểm bấm. */
   'anchor-hit': { point: { x: number; y: number }; target: (NodeBox & { text: string }) | null };
   'anchors-resolved': { results: AnchorLookupResult[] };
+  /** Chế độ Prototype: bấm vào `[data-nav]`; `node` là `data-node` gần nhất của phần tử đó (rỗng nếu không có). */
+  nav: { target: string; node: string; transition: NavTransition };
+  /** Chế độ Prototype: bấm vào vùng chết, kèm mọi vùng bấm được để app loé viền. */
+  'dead-click': { point: { x: number; y: number }; hotspots: Hotspot[] };
+  /** Chế độ Prototype: danh sách vùng bấm được, gửi khi ready, đổi sang Prototype, vùng `.scroll` cuộn và resize. */
+  hotspots: { hotspots: Hotspot[] };
   wheel: { deltaX: number; deltaY: number; deltaMode: number; clientX: number; clientY: number } & KeyModifiers;
   gesture: { phase: 'start' | 'change' | 'end'; scale: number; rotation: number; clientX: number; clientY: number };
   /** `phase` phân biệt keydown / keyup (giữ ⌥ để đo thì nhả phím phải biết). */
@@ -105,7 +129,7 @@ export type RuntimeMessage = { [K in RuntimeMessageType]: RuntimeEnvelope & { ty
 export type AppMessage = { [K in AppMessageType]: AppEnvelope & { type: K } & AppMessageMap[K] }[AppMessageType];
 
 const RUNTIME_TYPES: ReadonlySet<string> = new Set<RuntimeMessageType>([
-  'ready', 'error', 'hover', 'select', 'inspect', 'anchor-hit', 'anchors-resolved', 'wheel', 'gesture', 'key',
+  'ready', 'error', 'hover', 'select', 'inspect', 'anchor-hit', 'anchors-resolved', 'nav', 'dead-click', 'hotspots', 'wheel', 'gesture', 'key',
 ]);
 const APP_TYPES: ReadonlySet<string> = new Set<AppMessageType>([
   'set-theme', 'set-mode', 'inspect-node', 'select-relative', 'resolve-anchors', 'clear',

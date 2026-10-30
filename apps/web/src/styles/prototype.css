@@ -1,0 +1,47 @@
+/* Lớp phủ Prototype (docs/02 mục 8, mockup screens/prototype.html). Chỉ dùng biến của tokens.css và components.css. */
+.proto{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;color:var(--color-text);outline:none}
+.proto::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--color-overlay) 85%,transparent);-webkit-backdrop-filter:blur(var(--blur-scrim));backdrop-filter:blur(var(--blur-scrim));animation:studio-fade-in var(--dur-base) var(--ease-standard)}
+.proto>*{position:relative}
+
+.proto__bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--space-sm);height:48px;padding:0 var(--space-sm);flex:none;border-width:0 0 1px;border-radius:0}
+.proto__bar-group{display:flex;align-items:center;gap:var(--space-xs);min-width:0}
+.proto__bar-group--end{justify-content:flex-end}
+.proto__title{max-width:min(60vw,640px);margin:0;overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-subhead-size);line-height:var(--text-subhead-line);font-weight:var(--text-subhead-weight)}
+.proto__scale{color:var(--color-text-secondary);font-size:var(--text-caption-size);line-height:var(--text-caption-line);font-variant-numeric:tabular-nums}
+.proto__bar .btn .icon{width:20px;height:20px}
+
+.proto__stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:var(--space-md) var(--space-md) calc(var(--space-2xl) + var(--space-lg))}
+.proto__device{position:relative;flex:none;border-radius:var(--radius-lg);background:var(--color-surface);box-shadow:0 0 0 1px color-mix(in srgb,var(--color-on-primary) 16%,transparent),var(--shadow-e4)}
+.proto__clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.proto__screen{position:absolute;inset:0;background:var(--color-surface)}
+.proto__screen iframe{display:block;border:0;transform-origin:0 0}
+.proto__screen[data-phase="pending"]{opacity:0;pointer-events:none}
+.proto__screen[data-phase="leaving"]{pointer-events:none}
+.proto__screen[data-top]{z-index:1}
+
+/* Chuyển cảnh: chỉ transform và opacity, 240 ms (--dur-slide) theo --ease-standard. Reduced-motion: màn không bao giờ vào pha entering hay leaving. */
+.proto__screen:is([data-phase="entering"],[data-phase="leaving"]){animation:proto-move var(--dur-slide) var(--ease-standard) both;will-change:transform,opacity}
+.proto__screen[data-kind="slide"][data-dir="forward"][data-phase="entering"]{--x0:100%}
+.proto__screen[data-kind="slide"][data-dir="forward"][data-phase="leaving"]{--x1:-100%}
+.proto__screen[data-kind="slide"][data-dir="back"][data-phase="entering"]{--x0:-100%}
+.proto__screen[data-kind="slide"][data-dir="back"][data-phase="leaving"]{--x1:100%}
+.proto__screen[data-kind="slide-up"][data-dir="forward"][data-phase="entering"]{--y0:100%}
+.proto__screen[data-kind="slide-up"][data-dir="back"][data-phase="leaving"]{--y1:100%}
+.proto__screen[data-kind="fade"][data-dir="forward"][data-phase="entering"]{--o0:0}
+.proto__screen[data-kind="fade"][data-dir="back"][data-phase="leaving"]{--o1:0}
+/* Màn nằm dưới (slide-up và fade) đứng yên trong lúc màn trên chuyển. */
+.proto__screen:is([data-kind="slide-up"],[data-kind="fade"])[data-dir="forward"][data-phase="leaving"],
+.proto__screen:is([data-kind="slide-up"],[data-kind="fade"])[data-dir="back"][data-phase="entering"]{animation:none}
+@keyframes proto-move{
+  from{transform:translate(var(--x0,0),var(--y0,0));opacity:var(--o0,1)}
+  to{transform:translate(var(--x1,0),var(--y1,0));opacity:var(--o1,1)}
+}
+
+/* Vùng bấm: nút vô hình để Tab và đọc nhãn; con trỏ vẫn xuyên xuống iframe. Vòng focus 2 px accent cách 2 px. */
+.proto__hot{position:absolute;inset:0;pointer-events:none}
+.proto__hot-btn{position:absolute;padding:0;margin:0;border:0;background:transparent;pointer-events:none;appearance:none}
+.proto__hot-btn:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px}
+.proto .navhint::after{border-radius:var(--r)}
+
+.proto__toast{position:absolute;left:50%;bottom:var(--space-md);translate:-50% 0;max-width:calc(100vw - var(--space-xl) * 2);animation:proto-toast-in var(--dur-moderate) var(--ease-standard)}
+@keyframes proto-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}

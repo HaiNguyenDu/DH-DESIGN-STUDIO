@@ -3,6 +3,7 @@ import type { ResolvedAnchor } from './anchor.js';
 import type { FrameChecks } from './checks.js';
 import { CommentAnchorSchema } from './comment.js';
 import type { Comment } from './comment.js';
+import type { Flows } from './flows.js';
 import { ProjectSchema, ProjectSectionSchema, ThemesSchema } from './project.js';
 import { DeviceId, FrameId, FrameVersion, Platform, ProjectRef, Slug, ThemeName, Ulid, uniqueArray, uniqueBy } from './primitives.js';
 
@@ -148,6 +149,8 @@ export interface CanvasResponse {
   /** Mọi theme của project, theme đầu là mặc định. */
   themes: string[];
   pages: CanvasPage[];
+  /** Luồng prototype trong `flows/flows.json`; file thiếu, hỏng hoặc sai schema thì mảng rỗng. */
+  flows: Flows['flows'];
   errors: FileError[];
 }
 

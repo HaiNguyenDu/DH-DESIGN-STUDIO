@@ -14,6 +14,9 @@ import { useInspectKeys } from '../inspect/useInspect.js';
 import type { PaletteItem } from '../palette/filter.js';
 import { usePaletteItems } from '../palette/PaletteProvider.js';
 import { useWorkspaces } from '../pages/useHomeData.js';
+import { PrototypeOverlay } from '../prototype/PrototypeOverlay.js';
+import { resolveStart } from '../prototype/navigation.js';
+import { usePrototype } from '../prototype/usePrototype.js';
 import { homePath, navigate, projectPath } from '../router.js';
 import { ConnectionBar } from '../shell/ConnectionBar.js';
 import { Icon } from '../shell/Icon.js';
@@ -211,6 +214,26 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   const openRef = useRef(openId);
   openRef.current = openId;
 
+  // Prototype toàn cửa sổ: màn bắt đầu là frame đang chọn, không có thì `start` của luồng đầu, không có nữa thì frame đầu.
+  const proto = usePrototype(handle, selectedId, select);
+  const frameIds = useMemo(() => allFrames.map((frame) => frame.id), [allFrames]);
+  const openPrototype = useCallback(
+    (opener: HTMLElement | null, flowStart?: string) => {
+      const start = flowStart ?? resolveStart({ selected: selectedRef.current, frameIds, flows: canvas?.flows });
+      if (start) proto.open(start, opener);
+    },
+    [frameIds, canvas, proto.open],
+  );
+  const openPrototypeKey = useRef(() => openPrototype(null));
+  openPrototypeKey.current = () => openPrototype(null);
+  const openOnCanvas = useCallback(
+    (id: string) => {
+      proto.dismiss();
+      selectAndFit(id);
+    },
+    [proto.dismiss, selectAndFit],
+  );
+
   // Ẩn popover thread: trả focus về ghim của thread (ghim đang ẩn thì về canvas).
   const hideThread = useCallback(() => {
     const id = openRef.current;
@@ -292,7 +315,7 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
     [liveVersions, frames, workspace, project, appTheme, snapshotTicks],
   );
 
-  // Phím tắt của trang: ⌘\ ẩn/hiện panel, ⌘F lọc layer, M minimap, V/I/C chế độ.
+  // Phím tắt của trang: ⌘\ ẩn/hiện panel, ⌘F lọc layer, M minimap, V/I/C chế độ, P chạy thử.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
@@ -307,6 +330,8 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         filterRef.current?.focus();
       } else if (!mod && !typing && event.code === 'KeyM') {
         setMinimapVisible((visible) => !visible);
+      } else if (!mod && !typing && !event.altKey && !event.shiftKey && !event.repeat && event.code === 'KeyP') {
+        openPrototypeKey.current();
       } else if (nextMode) {
         setMode(nextMode);
       }
@@ -328,13 +353,21 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
       { id: 'cmd-fit-all', group: 'commands', name: vi.canvas.zoomFitAll, keys: '⇧1', run: () => onZoom('all') },
       { id: 'cmd-fit-selection', group: 'commands', name: vi.canvas.zoomFitSelection, keys: '⇧2', run: () => onZoom('selection') },
       { id: 'cmd-zoom-100', group: 'commands', name: vi.canvas.zoomReset, keys: '⇧0', run: () => onZoom('100') },
+      ...(frameIds.length === 0
+        ? []
+        : [
+            { id: 'cmd-prototype', group: 'commands', name: vi.prototype.run, keys: 'P', run: () => openPrototype(null) } satisfies PaletteItem,
+            ...(canvas?.flows ?? [])
+              .filter((flow) => frameIds.includes(flow.start))
+              .map((flow): PaletteItem => ({ id: `cmd-prototype-${flow.id}`, group: 'commands', name: vi.prototype.runFlow(flow.name), run: () => openPrototype(null, flow.start) })),
+          ]),
       { id: 'cmd-app-theme', group: 'commands', name: vi.palette.toggleAppTheme, run: toggleAppTheme },
       { id: 'cmd-studio-theme', group: 'commands', name: vi.palette.toggleStudioTheme, run: studioTheme.toggle },
       { id: 'cmd-panels', group: 'commands', name: vi.palette.togglePanels, keys: '⌘\\', run: () => setPanelsHidden((hidden) => !hidden) },
       { id: 'cmd-home', group: 'commands', name: vi.palette.goHome, run: () => navigate(homePath(workspace)) },
       ...projects.filter((item) => !item.unreadable && item.slug !== project).map((item): PaletteItem => ({ id: `project-${item.slug}`, group: 'projects', name: item.name, meta: workspaceName, run: () => navigate(projectPath(workspace, item.slug)) })),
     ];
-  }, [canvas, projects, selectAndFit, onZoom, toggleAppTheme, studioTheme.toggle, workspace, project, workspaceName]);
+  }, [canvas, projects, selectAndFit, onZoom, toggleAppTheme, studioTheme.toggle, workspace, project, workspaceName, frameIds, openPrototype]);
   usePaletteItems(paletteItems);
 
   if (load.state === 'error' && load.status === 404) {
@@ -370,6 +403,8 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         themes={canvas?.themes ?? []}
         appTheme={appTheme}
         onAppTheme={setAppThemeChoice}
+        onPrototype={openPrototype}
+        prototypeDisabled={frameIds.length === 0}
       />
       <ConnectionBar />
       <LayerPanel
@@ -442,6 +477,9 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         comment={<CommentsPanel state={commentsState} frames={allFrames} filter={commentFilter} onFilter={setCommentFilter} openId={openId} onOpen={(id) => void flyToThread(id)} />}
         openComments={openComments}
         frame={selected} sectionName={sections.find((section) => section.id === selected?.section)?.name} errors={canvas?.errors ?? []} hidden={panelsHidden} />
+      {proto.start !== null && (
+        <PrototypeOverlay workspace={workspace} project={project} origin={origin} appTheme={appTheme} frames={allFrames} liveVersions={liveVersions} start={proto.start} onClose={proto.close} onOpenOnCanvas={openOnCanvas} />
+      )}
     </div>
   );
 }
