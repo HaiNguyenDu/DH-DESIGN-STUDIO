@@ -1,0 +1,13 @@
+:root[data-theme='light'] {
+  --color-bg: #ffffff;
+  --color-surface: #f4f5f7;
+  --color-text: #111318;
+  --color-accent: #2f6bff;
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #111318;
+  --color-surface: #1c1f26;
+  --color-text: #f4f5f7;
+  --color-accent: #7aa2ff;
+}

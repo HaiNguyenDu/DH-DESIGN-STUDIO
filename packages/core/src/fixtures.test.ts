@@ -26,7 +26,8 @@ describe('AC8: mọi JSON trong fixtures/ qua schema tương ứng', () => {
     const jsonFiles = files.filter((file) => file.endsWith('.json'));
     expect(jsonFiles.length).toBeGreaterThan(0);
     for (const file of jsonFiles) {
-      const rel = relative(sample, file);
+      // Fixtures shaped like a STUDIO_HOME (lan-sample): paths count from the workspace or project folder.
+      const rel = relative(sample, file).replace(/^.*\/workspaces\/[^/]+\/(?:projects\/[^/]+\/)?/, '');
       const name = schemaFor(rel);
       expect(name, `${rel} không có schema ứng với nó`).toBeDefined();
       const result = fileSchemas[name as FileSchemaName].safeParse(await readJson(file));

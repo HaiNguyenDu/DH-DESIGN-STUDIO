@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { vi } from '../i18n/vi.js';
+import { LanShare } from '../lan/LanShare.js';
 import { homePath, navigate } from '../router.js';
 import { Icon } from '../shell/Icon.js';
 import { Segmented } from '../shell/Segmented.js';
@@ -13,6 +14,7 @@ export type ZoomAction = 'in' | 'out' | 'all' | 'selection' | '50' | '100' | '20
 
 interface CanvasTopbarProps {
   workspace: string;
+  project: string;
   workspaceName: string;
   projectName: string;
   pages: Array<{ id: string }>;
@@ -39,9 +41,9 @@ const MODES: Array<{ value: CanvasMode; label: string; icon: 'pointer' | 'ruler'
 
 const THEME_LABEL: Record<string, string> = { light: vi.canvas.appThemeLight, dark: vi.canvas.appThemeDark };
 
-/** Thanh trên của canvas: về trang chủ, breadcrumb, chọn page, ô zoom, theme app, ⌘K, theme Studio. */
+/** Thanh trên của canvas: về trang chủ, breadcrumb, chọn page, ô zoom, theme app, ⌘K, Chia sẻ (xem qua LAN), theme Studio. */
 export function CanvasTopbar(props: CanvasTopbarProps) {
-  const { workspace, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme, onPrototype, prototypeDisabled } = props;
+  const { workspace, project, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme, onPrototype, prototypeDisabled } = props;
   const [zoomOpen, setZoomOpen] = useState(false);
   const zoomRef = useRef<HTMLDivElement>(null);
   useDismiss(zoomRef, zoomOpen, () => setZoomOpen(false));
@@ -151,6 +153,8 @@ export function CanvasTopbar(props: CanvasTopbarProps) {
           </div>
         </>
       )}
+      <span className="topbar__sep" />
+      <LanShare workspace={workspace} project={project} projectName={projectName} />
       <span className="topbar__sep" />
       <ThemeMenu />
     </Topbar>

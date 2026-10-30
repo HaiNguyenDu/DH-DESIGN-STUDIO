@@ -2,11 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type Route =
   | { name: 'home'; workspace: string | null }
-  | { name: 'project'; workspace: string; project: string; search: URLSearchParams };
+  | { name: 'project'; workspace: string; project: string; search: URLSearchParams }
+  /** Read-only prototype opened from the LAN link `/p/<ws>/<project>?token=`. */
+  | { name: 'phone'; workspace: string; project: string; token: string };
 
 export function parseRoute(pathname: string, search: string): Route {
   const segments = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const [workspace, project] = segments;
+  if (segments.length === 3 && workspace === 'p') {
+    return { name: 'phone', workspace: segments[1]!, project: segments[2]!, token: new URLSearchParams(search).get('token') ?? '' };
+  }
   if (workspace && project) return { name: 'project', workspace, project, search: new URLSearchParams(search) };
   return { name: 'home', workspace: workspace ?? null };
 }

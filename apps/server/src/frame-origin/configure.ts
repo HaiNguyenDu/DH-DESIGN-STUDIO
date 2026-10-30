@@ -3,12 +3,9 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import fastifyStatic from '@fastify/static';
 import type { StudioCore } from '@studio/core';
 import { injectRuntime, runtimeFile } from '@studio/frame-runtime';
-import { createRequestGuard } from '../common/security.js';
+import { createRequestGuard, FRAME_CSP } from '../common/security.js';
 import type { PortRef } from '../common/tokens.js';
 import { parseFrameUrl } from './frame-path.js';
-
-/** CSP của frame (docs/04 mục 4): chỉ cùng origin, đồng thời ép luật "không tài nguyên từ mạng". */
-export const FRAME_CSP = "default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'";
 
 const readAll = async (payload: unknown): Promise<string> => {
   if (typeof payload === 'string') return payload;

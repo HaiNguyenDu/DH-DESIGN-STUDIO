@@ -1,6 +1,6 @@
 // Server Studio cho e2e: STUDIO_HOME tạm (rỗng lúc đầu), cổng riêng. Renderer thật cho project thường;
 // project có slug bắt đầu bằng `perf-` dùng ảnh giả để 60 frame không làm chậm bộ test.
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import { startServer } from '../../apps/server/dist/main.js';
 import { ChromiumPool } from '../../packages/renderer/dist/index.js';
@@ -9,6 +9,8 @@ const home = process.env.STUDIO_HOME;
 if (!home) throw new Error('Cần STUDIO_HOME');
 await rm(home, { recursive: true, force: true });
 await mkdir(home, { recursive: true });
+// STUDIO_SEED (E2E of LAN viewing): start from a copy of this home instead of an empty one.
+if (process.env.STUDIO_SEED) await cp(process.env.STUDIO_SEED, home, { recursive: true });
 // Test khởi động lại server (e4-perf, AC7) lấy pid từ file này, gửi SIGUSR2 rồi chờ file `.boots` tăng.
 await writeFile(`${home}.pid`, String(process.pid));
 let boots = 0;
@@ -78,6 +80,9 @@ const boot = () =>
     framePort: Number(process.env.STUDIO_FRAME_PORT),
     logger: false,
     core: { renderer: makeRenderer() },
+    lan: process.env.STUDIO_LAN_HOST
+      ? { host: process.env.STUDIO_LAN_HOST, port: Number(process.env.STUDIO_LAN_PORT), framePort: Number(process.env.STUDIO_LAN_FRAME_PORT) }
+      : undefined,
   });
 let server = await boot();
 await announce();

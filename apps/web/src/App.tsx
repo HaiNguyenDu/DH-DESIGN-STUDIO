@@ -3,6 +3,7 @@ import { CanvasPage } from './canvas/CanvasPage.js';
 import { HomePage } from './pages/HomePage.js';
 import { TokensPage } from './pages/TokensPage.js';
 import { PaletteProvider } from './palette/PaletteProvider.js';
+import { PhonePrototype } from './phone/PhonePrototype.js';
 import { useRoute } from './router.js';
 import { StudioThemeProvider } from './theme/StudioThemeProvider.js';
 
@@ -15,6 +16,9 @@ function Routes() {
 }
 
 export function App() {
+  const route = useRoute();
+  // The phone page is served over LAN on its own: no Studio WebSocket, palette or Studio theme switch.
+  if (route.name === 'phone') return <PhonePrototype workspace={route.workspace} project={route.project} token={route.token} />;
   return (
     <StudioThemeProvider>
       <ConnectionProvider>

@@ -391,6 +391,7 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
     <div className={`shell-canvas${panelsHidden ? ' hide-panels' : ''}`} data-testid="canvas-shell">
       <CanvasTopbar
         workspace={workspace}
+        project={project}
         workspaceName={workspaceName}
         projectName={canvas?.name ?? project}
         pages={canvas?.pages ?? [{ id: 'design' }]}

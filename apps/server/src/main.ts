@@ -13,6 +13,8 @@ import { createRequestGuard } from './common/security.js';
 import type { PortRef } from './common/tokens.js';
 import { configureFrameApp } from './frame-origin/configure.js';
 import { FrameAppModule } from './frame-origin/frame-app.module.js';
+import { createLan, type LanOptions } from './lan/lan-app.js';
+import type { LanServer } from './lan/lan-server.js';
 
 export const DEFAULT_APP_PORT = 4317;
 export const DEFAULT_FRAME_PORT = 4318;
@@ -27,6 +29,8 @@ export interface StartOptions {
   /** Tuỳ chọn cho lõi, ví dụ renderer giả trong test. */
   core?: Partial<StudioCoreOptions>;
   logger?: LogLevel[] | false;
+  /** LAN viewing: the LAN listeners open only when enabled through POST /api/lan. */
+  lan?: LanOptions;
 }
 
 export interface RunningServer {
@@ -35,6 +39,7 @@ export interface RunningServer {
   frameApp: NestFastifyApplication;
   port: number;
   framePort: number;
+  lan: LanServer;
   /** Tắt theo thứ tự frameApp, app, lõi (đóng Chromium). Gọi nhiều lần vẫn an toàn. */
   stop(): Promise<void>;
 }
@@ -46,8 +51,10 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
   const core = await createStudioCore({ home: options.home ?? resolveStudioHome(), ...options.core });
   let app: NestFastifyApplication | undefined;
   let frameApp: NestFastifyApplication | undefined;
+  const lan = createLan(core.home, options.lan);
 
   const stop = async () => {
+    await lan.disable();
     await frameApp?.close();
     await app?.close();
     await core.stop();
@@ -59,7 +66,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     const appPort: PortRef = { port: options.port ?? DEFAULT_APP_PORT };
     const framePort: PortRef = { port: options.framePort ?? DEFAULT_FRAME_PORT };
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule.register(core, appPort), new FastifyAdapter(), nestOptions);
+    app = await NestFactory.create<NestFastifyApplication>(AppModule.register(core, appPort, lan), new FastifyAdapter(), nestOptions);
     app.getHttpAdapter().getInstance().addHook('onRequest', createRequestGuard(appPort));
     app.useGlobalFilters(new StudioErrorFilter());
     app.useWebSocketAdapter(new WsAdapter(app));
@@ -71,7 +78,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     appPort.port = portOf(app);
     await frameApp.listen(framePort.port, HOST);
     framePort.port = portOf(frameApp);
-    return { core, app, frameApp, port: appPort.port, framePort: framePort.port, stop: once(stop) };
+    return { core, app, frameApp, port: appPort.port, framePort: framePort.port, lan, stop: once(stop) };
   } catch (error) {
     await stop().catch(() => undefined);
     throw error;
@@ -83,8 +90,24 @@ function once(fn: () => Promise<void>): () => Promise<void> {
   return () => (running ??= fn());
 }
 
+const envPort = (name: string): number | undefined => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value > 65535) throw new Error(`${name} không hợp lệ: ${raw}`);
+  return value;
+};
+
 async function main(): Promise<void> {
-  const server = await startServer({ logger: ['error', 'warn'] });
+  const server = await startServer({
+    logger: ['error', 'warn'],
+    lan: {
+      host: process.env.STUDIO_LAN_HOST || undefined,
+      port: envPort('STUDIO_LAN_PORT'),
+      framePort: envPort('STUDIO_LAN_FRAME_PORT'),
+      log: (line) => console.log(line),
+    },
+  });
   console.log(`Studio: http://${HOST}:${server.port}  frame origin: http://${HOST}:${server.framePort}`);
   const shutdown = () => {
     server.stop().then(
