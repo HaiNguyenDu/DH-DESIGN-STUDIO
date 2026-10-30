@@ -1,15 +1,19 @@
-import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Query, UsePipes } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Query, UsePipes } from '@nestjs/common';
 import {
   AddMessageBodySchema,
+  AddWaiverBodySchema,
   CommentParamsSchema,
   CreateCommentBodySchema,
   FrameParamsSchema,
+  FrameStatusBodySchema,
   PatchCommentBodySchema,
   PatchProjectBodySchema,
   ProjectParamsSchema,
   ThemeQuerySchema,
   type AddMessageBody,
+  type AddWaiverBody,
   type CreateCommentBody,
+  type FrameStatusBody,
   type PatchCommentBody,
   type PatchProjectBody,
 } from '@studio/contract';
@@ -47,6 +51,52 @@ export class ProjectsController {
     @Query({ schema: ThemeQuerySchema }) query: { theme?: 'light' | 'dark' },
   ) {
     return this.core.getFrameChecks(params.ws, params.p, params.id, query.theme);
+  }
+
+  /** Kết quả kiểm của cả project: mọi frame, mọi theme, kèm trạng thái và số đếm chưa miễn trừ. */
+  @Get(':ws/:p/checks')
+  projectChecks(@Param({ schema: ProjectParamsSchema }) params: { ws: string; p: string }) {
+    return this.core.getProjectChecks(params.ws, params.p);
+  }
+
+  /** Cho CLI: chạy kiểm bằng renderer của server. Không có `?theme=` thì chạy mọi theme của project, mỗi theme một kết quả. */
+  @Post(':ws/:p/frames/:id/checks/run')
+  @HttpCode(200)
+  runChecks(
+    @Param({ schema: FrameParamsSchema }) params: { ws: string; p: string; id: string },
+    @Query({ schema: ThemeQuerySchema }) query: { theme?: 'light' | 'dark' },
+  ) {
+    return this.core.runFrameChecks(params.ws, params.p, params.id, query.theme);
+  }
+
+  /** Cho CLI: chụp PNG 1x và 2x bằng renderer của server. Không có `?theme=` thì theme đầu của project. */
+  @Post(':ws/:p/frames/:id/snap')
+  @HttpCode(200)
+  snap(
+    @Param({ schema: FrameParamsSchema }) params: { ws: string; p: string; id: string },
+    @Query({ schema: ThemeQuerySchema }) query: { theme?: 'light' | 'dark' },
+  ) {
+    return this.core.snapFrame(params.ws, params.p, params.id, query.theme);
+  }
+
+  @Post(':ws/:p/frames/:id/status')
+  @HttpCode(200)
+  async setStatus(
+    @Param({ schema: FrameParamsSchema }) params: { ws: string; p: string; id: string },
+    @Body({ schema: FrameStatusBodySchema }) body: FrameStatusBody,
+    @Headers('x-studio-actor') actor?: string,
+  ) {
+    const screen = await this.core.setScreenStatus(params.ws, params.p, params.id, body.status, actorOf(actor));
+    return { frame: params.id, status: screen.status, updatedAt: screen.updatedAt };
+  }
+
+  @Post(':ws/:p/frames/:id/waivers')
+  addWaiver(
+    @Param({ schema: FrameParamsSchema }) params: { ws: string; p: string; id: string },
+    @Body({ schema: AddWaiverBodySchema }) body: AddWaiverBody,
+    @Headers('x-studio-actor') actor?: string,
+  ) {
+    return this.core.addWaiver(params.ws, params.p, params.id, body, actorOf(actor));
   }
 
   @Get(':ws/:p/comments')

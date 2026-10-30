@@ -165,9 +165,10 @@ Quy tắc:
 ```
 
 - `status`: `draft` → `in-review` → `changes-requested` | `approved`.
-  - Sang `in-review`: CLI từ chối nếu frame còn lỗi Chặn chưa miễn trừ.
-  - Sang `approved`: chỉ người bấm trong Studio, hoặc reviewer PASS kèm cờ `--approve` mà người đã cho phép trong `studio.json`.
-  - Frame `approved` bị sửa file thì tự về `in-review` và ghi nhật ký.
+  - Sang `in-review`: CLI và API từ chối nếu còn lỗi Chặn chưa miễn trừ. Phạm vi cổng là **cả màn**: mọi frame (frame chính và từng state trong `states`) × mọi theme của project, không chỉ frame đang xem hay theme đầu. Frame chưa kiểm được (chưa có kết quả, hoặc render lỗi) cũng giữ cổng lại. Miễn trừ khớp theo (`rule`, `frame`, `node`) và áp cho mọi theme; vi phạm không gắn `node` khớp node gốc của frame (`S07@het-gio` → `S07`). Các chuyển trạng thái khác (về `draft`, `changes-requested`) không kiểm gì. Bị chặn thì `screen.json` không đổi.
+  - Sang `approved`: chỉ người bấm trong Studio, hoặc reviewer PASS kèm cờ `--approve` mà người đã cho phép trong `studio.json`. Agent (CLI, hoặc API có header `X-Studio-Actor: agent…`) đặt `approved` thì bị từ chối.
+  - Màn `approved` mà phiên bản của bất kỳ frame nào đổi (HTML, `screen.css`, file trong `system/` mà frame tham chiếu, `tokens/`) thì tự về `in-review`, ghi lại `updatedAt` và thêm một dòng vào nhật ký `.studio/status-log.jsonl`. Chỉ sửa `screen.json` (ví dụ thêm miễn trừ) thì không kích hoạt.
+  - Nhật ký `.studio/status-log.jsonl` mỗi dòng một JSON `{ "at", "screen", "from", "to", "reason": "file-changed", "version" }` (`version` là phiên bản mới của frame đã đổi), chỉ thêm vào cuối. Thư mục `.studio/` là bản sinh, không đưa vào git.
 - `order` sắp frame trong section; mặc định lấy số trong mã màn × 10.
 - `viewport.scroll: true` khi nội dung dài hơn màn: vùng `.scroll` trong frame cuộn được; Studio có nút "Xem toàn bộ chiều dài" để chụp cả nội dung, có vạch đứt ở mép màn hình thật.
 

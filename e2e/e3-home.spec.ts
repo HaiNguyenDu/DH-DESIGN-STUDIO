@@ -70,7 +70,8 @@ test.describe('E3-S1: workspace và lưới project', () => {
     await expect(target.getByText('Android')).toBeVisible();
     await expect(target.getByText('9 màn')).toBeVisible();
     await expect(target.getByLabel('1 góp ý đang mở')).toBeVisible();
-    await expect(target.getByLabel(/lỗi chặn/)).toHaveCount(0);
+    // Từ mốc 3 bộ kiểm có luật thật: sample-project có lỗi Chặn chưa miễn trừ, card hiện số đó (số cụ thể phụ thuộc font của máy).
+    await expect(target.getByLabel(/^\d+ lỗi chặn/i)).toHaveCount(1, { timeout: 60_000 });
     await expect(target.locator('.pcard__meta')).toContainText(/trước|hôm qua|vừa xong/);
     await expect(target.locator('img').first()).toBeVisible();
     expect(await target.locator('img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);

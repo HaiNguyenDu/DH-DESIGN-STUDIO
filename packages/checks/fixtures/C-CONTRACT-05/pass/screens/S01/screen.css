@@ -1,0 +1,2 @@
+.sample-row { display: flex; gap: var(--space-8); padding: var(--space-12); position: relative; }
+.sample-badge { position: absolute; margin-top: var(--space-4); }

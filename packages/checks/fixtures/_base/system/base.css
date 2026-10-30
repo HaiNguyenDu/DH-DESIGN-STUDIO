@@ -1,0 +1,66 @@
+/* Reset, khung frame và phần tử hệ thống. Màu và khoảng cách lấy từ tokens.css. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background-color: var(--color-bg-canvas); color: var(--color-text-primary); font-family: var(--type-body-font-family); font-size: var(--type-body-font-size); line-height: var(--type-body-line-height); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+
+html[data-device="android-medium"] {
+  --device-width: 412px;
+  --device-height: 915px;
+  --device-status-bar: 32px;
+  --device-bottom: 24px;
+  --device-safe-bottom: 24px;
+  --device-min-target: 48px;
+}
+
+html[data-device="android-compact"] {
+  --device-width: 360px;
+  --device-height: 800px;
+  --device-status-bar: 32px;
+  --device-bottom: 24px;
+  --device-safe-bottom: 24px;
+  --device-min-target: 48px;
+}
+
+html[data-device="ios-standard"] {
+  --device-width: 393px;
+  --device-height: 852px;
+  --device-status-bar: 54px;
+  --device-bottom: 34px;
+  --device-safe-bottom: 34px;
+  --device-min-target: 44px;
+}
+
+html[data-device="ios-pro"] {
+  --device-width: 402px;
+  --device-height: 874px;
+  --device-status-bar: 62px;
+  --device-bottom: 34px;
+  --device-safe-bottom: 34px;
+  --device-min-target: 44px;
+}
+
+html[data-device="ios-se"] {
+  --device-width: 375px;
+  --device-height: 667px;
+  --device-status-bar: 20px;
+  --device-bottom: 0px;
+  --device-safe-bottom: 0px;
+  --device-min-target: 44px;
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: var(--device-width);
+  height: var(--device-height);
+  overflow: hidden;
+  background-color: var(--color-bg-canvas);
+}
+
+.scroll { flex: 1; display: flex; flex-direction: column; overflow: auto; min-height: 0; }
+
+.c-status-bar { height: var(--device-status-bar); flex: none; background-color: var(--color-bg-canvas); }
+.c-gesture-bar { height: var(--device-bottom); flex: none; background-color: var(--color-bg-canvas); }
+.c-home-indicator { height: var(--device-safe-bottom); flex: none; background-color: var(--color-bg-canvas); }

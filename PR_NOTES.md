@@ -50,8 +50,8 @@ Tiền đề đã đổi: server là NestJS 12 trên platform-fastify (không c�
 | GET `/api/projects/:ws/:p/canvas[?theme=]` | Đã làm |
 | GET `/api/projects/:ws/:p/frames/:id/checks` | Đã làm, thêm `?theme=` |
 | GET `/snapshots/:ws/:p/:frame/:version/:level` | Đã làm, thêm `?theme=`; chỉ có mức `2x` |
-| POST `…/frames/:id/status` | Để sau (cần bộ kiểm đầy đủ, M3) |
-| POST `…/frames/:id/waivers` | Để sau (M3) |
+| POST `…/frames/:id/status` | Đã làm ở mốc 3 (mục 11) |
+| POST `…/frames/:id/waivers` | Đã làm ở mốc 3 (mục 11) |
 | GET/POST `…/comments` | Để sau (M2) |
 | POST `…/comments/:id/messages` | Để sau (M2) |
 | PATCH `…/comments/:id` | Để sau (M2) |
@@ -82,7 +82,7 @@ NestJS **12.3.2** (`@nestjs/common`, `core`, `platform-fastify`, `platform-ws`, 
 
 ## 5. Theme mặc định khi thiếu thông tin theme
 
-- `GET …/canvas`, `GET …/frames/:id/checks` và `GET /snapshots/…` cùng một luật: theme theo `?theme=` nếu có (phải thuộc `project.themes`, sai thì 400), không có thì theme đầu tiên của `project.themes`. Canvas và checks vì vậy luôn trùng nhau, không phụ thuộc client đang xem theme nào. Danh sách project (`summary.blockingErrors`) cũng đếm theo theme đầu.
+- `GET …/canvas`, `GET …/frames/:id/checks` và `GET /snapshots/…` cùng một luật: theme theo `?theme=` nếu có (phải thuộc `project.themes`, sai thì 400), không có thì theme đầu tiên của `project.themes`. Canvas và checks vì vậy luôn trùng nhau, không phụ thuộc client đang xem theme nào. Danh sách project (`summary.blockingErrors`) ở mốc 1 đếm theo theme đầu; **mốc 3 đã đổi thành tổng mọi theme** (mục 11).
 - `viewport.visible` chỉ ảnh hưởng thứ tự hàng đợi renderer (frame đang xem ở theme đang xem được chụp trước); nó không đổi mặc định của REST. Không có `theme` thì giữ theme client đang xem; chưa từng gửi thì dùng theme đầu.
 - Điểm cần chú ý: `modifiers.theme.default` trong resolver chỉ bị ép thuộc `project.themes`, không bị ép bằng `themes[0]`. Hai giá trị có thể khác nhau (ví dụ resolver default `dark`, `themes: ["light","dark"]`). Server theo `themes[0]`; nếu muốn thống nhất, thêm luật ở contract.
 
@@ -188,3 +188,85 @@ Add Studio web: design tokens, shell, home, project canvas
 3. Giữa cú chụm đưa con trỏ ra rồi vào iframe: không có nhảy zoom, lớp chắn tắt sau `gestureend`.
 4. Chế độ Góp ý: chụm, cuộn hai ngón (pan) và phím V/I/C, Esc khi focus trong iframe.
 5. Tab trong popover thread: ghi nhận Safari mặc định bỏ qua nút (xem lệch ở trên).
+
+## 10. Mốc 3, task đầu: bộ đo hiệu năng bộ kiểm, contract, dependency (Coder)
+
+### Số đo (AC8)
+Chạy: `npm run prepare:dist && node scripts/bench-checks.mjs --runs 20` (thêm `--json file` để lưu số thô). Máy Mac này, Chromium headless của Playwright 1.64, viewport 412×892, `deviceScaleFactor` 2, 20 lần mỗi frame (bỏ 2 lần khởi động), p95 tính bằng thứ hạng gần nhất. Kiến trúc đo là kiến trúc hiện tại: mỗi job một cặp (phiên bản, theme) với context và page riêng, hai job chạy song song như hàng đợi của core. Ba frame: nhẹ (7 phần tử chữ), nhiều chữ tiếng Việt (240 phần tử chữ có dấu, trang dài), nặng ảnh (8 ảnh PNG 900×900 ≈ 3 MB, chữ nằm trên ảnh, trang dài).
+
+| Bước (p95, ms) | Nhẹ | Nhiều chữ | Nặng ảnh |
+|---|---:|---:|---:|
+| Mở page (context mới, goto, runtime `whenReady`) | 61 | 64 | 100 |
+| Bước font (đánh dấu lá + DOM.querySelectorAll + `CSS.getPlatformFontsForNode` tuần tự) | 9 | 68 | 13 |
+| ↳ riêng các lệnh `getPlatformFontsForNode`, một lệnh gọi | 0,5 | 0,4 | 0,7 |
+| Ảnh ẩn chữ (style ẩn chữ + chụp full-page + giải mã pngjs + quét hộp chữ) | 87 | 86 | 258 |
+| ↳ riêng ảnh chụp / giải mã pngjs | 60 / 22 | 62 / 21 | 195 / 56 |
+| Đổi theme cùng page (`data-theme` + ép transition none + double rAF) | 34 | 34 | 36 |
+| Theme thứ hai cùng page (ảnh thường + ảnh ẩn chữ, sau khi đổi) | 119 | 134 | 487 |
+| Theme thứ hai theo kiến trúc hiện tại (job mới: mở + ảnh thường + ảnh ẩn chữ) | 189 | 244 | 588 |
+| Job theme đầu (mở + font + ảnh thường + ảnh ẩn chữ) | 195 | 271 | 568 |
+| **Cặp 2 theme chạy song song (wall-clock)** | **246** | **461** | **1029** |
+| Cộng dồn 2 job nối tiếp | 379 | 557 | 1274 |
+| `ChromiumPool.render` hiện tại (1 job, chưa có luật, gồm ảnh sharp và bản đồ node) | 135 | 180 | 408 |
+
+### Kết luận
+- Tổng cặp 2 theme p95 lớn nhất là 1,03 s (frame nặng ảnh), dưới ngưỡng 3 s; cộng dồn nối tiếp cũng chỉ 1,27 s. `getPlatformFontsForNode` p95 cả bước tối đa 68 ms, mỗi lệnh gọi < 1 ms, thấp hơn nhiều so với ngưỡng 500 ms. **Không đề xuất đổi phương án** trong research: giữ gọi `getPlatformFontsForNode` trên mọi phần tử lá có chữ, ảnh ẩn chữ full-frame, mỗi theme một job.
+- Chi phí lớn nhất là chụp ảnh khi frame nặng ảnh: ảnh ẩn chữ 195 ms cho riêng lần chụp. Còn dư gấp ~3 lần ngân sách, chưa cần chụp clip riêng từng vùng.
+- Đổi theme cùng page tiết kiệm khoảng 70 đến 100 ms mỗi frame so với mở job mới (không phải mở page và chờ ảnh), nhưng khi hai job chạy song song thì wall-clock của cặp đã nằm trong ngân sách. Quyết định giữ "mỗi job một cặp" hay chuyển sang đổi theme cùng page để task Core/Renderer chọn; số đo không buộc phải đổi.
+
+### Giới hạn của số đo (đừng đọc quá mức)
+- Chưa có luật nào chạy: số đo gồm các lời gọi Playwright/CDP và xử lý pixel mà research chọn, **chưa** gồm thời gian của 46 luật DOM và quét css-tree. Task STYLE/LAYOUT/ASSET phải đo lại tổng sau khi có đủ luật, test tích hợp 3 s trên S07 (2 theme, 5 lần, lần chậm nhất ≤ 3 s) vẫn là phép thử cuối.
+- Font của frame mẫu là `system-ui` (không `@font-face` nạp file), nên `getPlatformFontsForNode` chưa đo trường hợp font web tải chậm. Ảnh là PNG nhiễu sinh trong bộ nhớ (không có ảnh thật trong sample-project).
+- Máy phát triển, không phải CI; thời gian 3 s trên máy CPU yếu có thể khác. Test tích hợp nên đặt ngưỡng đúng 3 s như yêu cầu và không nới.
+
+### Contract (task này)
+- `CheckFindingSchema` có `theme` (bắt buộc, `ThemeName`). Thêm `WaivedFindingSchema` / `WaivedFrameChecksSchema` (finding kèm `waived?: Waiver`, chỉ có ở phản hồi server, không ghi file kết quả). `FrameChecksResponse.checks` nay là `WaivedFrameChecks` (finding không có `waived` vẫn hợp lệ nên code hiện có không đổi).
+- `api.ts`: `FrameStatusBodySchema { status }`, `AddWaiverBodySchema { rule, node, reason }` (`reason` không `min(1)` để server trả `REASON_REQUIRED` thay vì lỗi schema chung, giống `PatchCommentBody`), `ProjectChecksResponse` (theo frame, theo theme, `status` pending|ready|error, `counts` block/should/hint chưa miễn trừ), `GateErrorCode`, `GateBlockedError` (có `blocking[]`). `ScreenStatusSchema` tách khỏi `ScreenSchema` để dùng chung (JSON Schema sinh ra không đổi, `schema:export` không tạo thay đổi file).
+- Không thêm gì vào `events.ts`: hai mã lỗi là lỗi REST (body `{ statusCode, code, message }`), chưa có sự kiện WS nào cần đổi. Nếu task Core/UI cần sự kiện cho đổi trạng thái hay thêm miễn trừ thì thêm khi đó. Mã HTTP của `GATE_BLOCKED` chưa chốt (đề xuất 409), để task REST quyết cùng `STATUS` trong `apps/server/src/common/errors.ts`; `REASON_REQUIRED` đã có ở `StudioErrorCode` của core (400).
+
+### Dependency (gom ở task này, task sau không đụng lockfile)
+- `packages/checks`: `css-tree` ^3.2.1, `pngjs` ^7.0.0; dev: `@types/css-tree` ^3.2.0, `@types/pngjs` ^6.0.5 (không có `@types` mới hơn cho pngjs 7).
+- `packages/cli`: thêm `@studio/renderer`, `@studio/checks`; `@studio/tokens` chuyển từ devDependency sang dependency vì lệnh `tokens build` sẽ chạy lúc runtime. Không có `@nestjs/*`. `packages/cli/tsconfig.json` thêm references tới `checks`, `renderer`, `tokens` để `tsc -b` build đúng thứ tự khi task sau import.
+
+## 11. Mốc 3, task cuối: docs, quyết định bị đổi tiền đề, lệch so với research (Coder)
+
+### Số đo p95 (AC8)
+Bảng đầy đủ của task đo ở mục 10 (chạy lại bằng `node scripts/bench-checks.mjs --runs 20`). Số đo lại khi đã có đủ 46 luật, máy Mac này, Chromium headless, 412×892 ở `deviceScaleFactor` 2:
+
+| p95 (ms) | Nhẹ | Nhiều chữ | Nặng ảnh |
+|---|---:|---:|---:|
+| Cặp 2 theme song song, trước khi có luật (mục 10) | 246 | 461 | 1029 |
+| `ChromiumPool.render` một job, đủ 46 luật (gồm ảnh sharp, bản đồ node, `runChecks`) | 208 | 434 | 513 |
+| Cả bước đo font (`getPlatformFontsForNode`), p95 lớn nhất trong ba frame | 41 | | |
+
+Test tích hợp AC8 (`e2e/e8-checks.spec.ts`): ghi S07 của sample-project, đợi `frame.checks` của cả hai theme, 5 lần: 455, 416, 446, 445, 403 ms, lần chậm nhất 455 ms so với ngưỡng 3 s. Hai ngưỡng đổi phương án trong research (p95 `getPlatformFontsForNode` > 500 ms; ảnh ẩn chữ quá chậm) đều không chạm, nên giữ nguyên phương án. Đây là máy phát triển, chưa phải CI.
+
+### Quyết định cũ bị đổi tiền đề
+Mỗi dòng: tiền đề cũ, tiền đề mới, và quyết định cũ nào phải sửa theo.
+
+| Quyết định cũ | Tiền đề cũ | Tiền đề mới | Đã sửa thế nào |
+|---|---|---|---|
+| `blockingErrors` đếm theo theme đầu (mục 5 của file này, `getProjectSummaries`) | Kết quả kiểm chỉ ra theo một theme, nên theme đầu là đại diện | Luật màu chạy ở mọi theme (AC6); một frame đạt ở sáng vẫn có thể có lỗi Chặn ở tối | `blockingErrors` là tổng lỗi Chặn chưa miễn trừ gộp mọi theme của project, chỉ tính kết quả còn hiệu lực. `GET …/checks` và cổng chặn cũng xét mọi theme. `GET …/frames/:id/checks` và `canvas` vẫn mặc định theme đầu (đó là chọn theme hiển thị, không phải đếm lỗi) |
+| Khoá cache kết quả kiểm = phiên bản frame (HTML, CSS, `system/`, `tokens/`) | Kết quả kiểm chỉ phụ thuộc phiên bản | Luật đọc thêm `fixtures.json`, `glossary.json`, `SOURCES.json`, danh sách frame và `states` (C-COPY-07/08, C-ASSET-02, C-CONTRACT-02/03, C-LAYOUT-07), cùng `themes` và `contentLanguage` | Kết quả ghi kèm `inputs` (băm các đầu vào trên); hết hiệu lực khi phiên bản hoặc `inputs` đổi. File kết quả cũ không có `inputs` coi như hết hiệu lực nên bản cache của mốc 2 bị tính lại một lần. `waivers` và `status` không nằm trong khoá: `waived` và `counts` tính lúc đọc nên miễn trừ không tốn job render |
+| Chip trạng thái "Đang review" (mockup d1, `canvas.html`) | Tên của `in-review` trong mockup mốc 2 | docs/05 và E8-S3 gọi là "Chờ duyệt"; README mockup d3 đã chốt đổi trên toàn Studio | Nhãn là Nháp / Chờ duyệt / Cần sửa / Đã duyệt (`apps/web/src/i18n/vi.ts`, nhóm `status`). Canvas trước đó chưa có chip trạng thái ở nhãn frame lẫn cây layer, nên task UI thêm `CanvasFrame.status` và chip. `grep -r "Đang review" apps/web` ra 0 dòng; e2e AC15 giữ test này. |
+| Cổng chặn xét frame đang xem ở theme đang xem (cách hiểu ngầm của US-41) | Một frame, một kết quả | Màn có nhiều state × nhiều theme | Cổng xét mọi frame của màn (index và từng state) × mọi theme; frame chưa kiểm được cũng giữ cổng. Ghi ở docs/03 mục 5 |
+| `docs/03` mục 5: "Frame `approved` bị sửa file thì tự về `in-review` và ghi nhật ký" (chưa nói ghi vào đâu, sửa file nào) | Câu mô tả chung | Phải chọn file kích hoạt và nơi ghi | Kích hoạt khi phiên bản bất kỳ frame của màn đổi; sửa riêng `screen.json` thì không (nếu có, thêm miễn trừ sẽ đẩy màn approved về in-review). Nhật ký ở `.studio/status-log.jsonl` (nằm trong thư mục sinh, bỏ qua git) |
+| `docs/04` mục 6: CLI "dùng thẳng `contract`, `renderer`, `checks`" | CLI gọi gói con | CLI gọi `@studio/core` (đề xuất ở mục 1 của file này), thêm `tokens`; có `server.json` để dùng chung renderer | Đã sửa docs/04 mục 6 |
+
+Chỗ docs/02 chưa khớp code (không sửa vì ngoài danh sách): docs/02 mục 4.2 mô tả chấm trên nhãn frame "vàng nếu chỉ có nên sửa"; code chỉ hiện chấm đỏ khi có lỗi Chặn chưa miễn trừ và không hiện gì khi chỉ có Nên sửa/Gợi ý (theo mockup check-panel).
+
+### Lệch so với research
+- **Giữ `context.route`, không bỏ**: research kết luận "không dùng page.route". Renderer của mốc 1 đã phục vụ HTML của frame và runtime qua `context.route` (cùng `injectRuntime` với frame origin), nên bộ kiểm chạy trên đúng trang đó. Nếu bỏ phải đổi cách renderer nạp frame, ngoài phạm vi. Hệ quả: chưa có lưới thứ hai của C-ASSET-05 (CDP Network `requestWillBeSent`, `loadingFailed` với `blockedReason: csp`) mà research đề xuất; C-ASSET-05 hiện chỉ quét tĩnh `<style>`, `style=""`, file CSS, `@font-face`, `url()`, `@import`, cộng `src`/`srcset`/`<link>` trong DOM. Không bật `bypassCSP`.
+- **Một page một theme, không đổi `data-theme` trên cùng page**: research đề xuất đổi theme trên cùng page rồi chờ double rAF. Số đo (mục 10) cho thấy cách đó nhanh hơn 70 đến 100 ms mỗi frame, nhưng cặp hai job song song đã nằm trong ngân sách (p95 ≤ 1,03 s so với 3 s), và mỗi job một cặp (phiên bản, theme) khớp với cache, hàng đợi ưu tiên và file kết quả theo theme có sẵn. Chi phí: mở page hai lần.
+- Luật không phụ thuộc màu chỉ chạy ở theme đầu (research nói theme thứ hai chỉ chạy luật màu và chụp ảnh): giống research, ghi lại để rõ rằng nó thực hiện ở mức job.
+- Không dùng axe-core, tự viết toàn bộ mục 1.2: giống research. Đã sửa docs/05 mục 1.2 và 1.6 theo đó.
+
+### Việc docs đã sửa ở task này
+- `docs/05` mục 1.2 (tương phản hai đường, min trên mọi điểm ảnh, ngưỡng viền control và icon), mục 1.6 (C-ASSET-03 dùng `CSS.getPlatformFontsForNode`, bỏ `document.fonts.check`).
+- `docs/04` mục 5.2 (một page một theme, khoá cache kiểm, `snap`), 5.3 (endpoint mới, cổng chặn, mã lỗi, `server.json`, `blockingErrors` gộp theme), 6 (phát hiện server, mã thoát, đầu ra `tokens build`, `check`, `snap`, `status`).
+- `docs/03` mục 5 (phạm vi cổng chặn, nhật ký status).
+
+### Chưa làm / lệch so với docs
+- `studio check --changed`, `--project-wide` (docs/05 mục 1.8, C-XF-*), `studio snap --full`: chưa làm; docs/04 mục 6 đã ghi. Các lệnh `review *`, `export *`, `service` chưa thuộc mốc này.
+- `.studio/index.json`, ảnh 1× và 0.25× WebP: docs/04 mục 5.1 và 5.2 vẫn mô tả mốc sau; đã ghi ở mục 1 (đề xuất) của file này.
+- `npm test` có một test flaky khi chạy cả bộ song song (chạy riêng thì xanh); ảnh chuẩn e2e sinh trên macOS.

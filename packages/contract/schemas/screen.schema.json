@@ -99,7 +99,7 @@
         "properties": {
           "rule": {
             "type": "string",
-            "pattern": "^C-[A-Z]+-\\d{2}$"
+            "pattern": "^C-[A-Z][A-Z0-9]*-\\d{2}$"
           },
           "frame": {
             "type": "string",

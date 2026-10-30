@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S01 · Mẫu</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+  <style>
+.icon { display: block; width: 24px; height: 24px; overflow: hidden; font-size: 24px; line-height: 1; }
+.sample-icon-button { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: var(--radius-full); }
+.sample-icon-weak { color: var(--color-neutral-300); }
+.sample-field { display: flex; align-items: center; height: 56px; padding: 0 var(--space-16); border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); }
+.sample-field-weak { border-color: var(--color-border-default); }
+  </style>
+</head>
+<body>
+  <main class="frame" data-node="S01" data-role="Frame">
+    <div class="c-status-bar" data-node="S01.statusBar" data-role="System/StatusBar"></div>
+    <section class="scroll" data-node="S01.body">
+      <div class="c-page" data-node="S01.content">
+        <button class="sample-icon-button sample-icon-weak" data-node="S01.close" data-role="IconButton" aria-label="Thoát" data-nav="S02"><span class="icon">close</span></button>
+      </div>
+    </section>
+    <footer class="c-bottom-actions" data-node="S01.actions">
+      <button class="c-button c-button--primary t-title-sm" data-node="S01.next" data-role="Button/Primary" data-nav="S02">Tiếp tục</button>
+    </footer>
+    <div class="c-gesture-bar" data-node="S01.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

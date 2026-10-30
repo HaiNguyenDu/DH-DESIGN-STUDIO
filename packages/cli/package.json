@@ -17,12 +17,13 @@
     "studio": "./dist/bin.js"
   },
   "dependencies": {
+    "@studio/checks": "*",
     "@studio/contract": "*",
     "@studio/core": "*",
+    "@studio/renderer": "*",
+    "@studio/tokens": "*",
     "commander": "^15.0.0",
+    "playwright": "^1.64.1",
     "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@studio/tokens": "*"
   }
 }

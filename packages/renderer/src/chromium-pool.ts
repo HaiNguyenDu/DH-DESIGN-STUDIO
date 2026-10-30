@@ -5,7 +5,7 @@ import { runChecks } from '@studio/checks';
 import { injectRuntime, RUNTIME_ROUTE, runtimeFile } from '@studio/frame-runtime';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { collectNodes } from './node-map.js';
-import { buildSnapshotImages } from './snapshot-images.js';
+import { buildPng1x, buildSnapshotImages } from './snapshot-images.js';
 import { RenderError, type FrameRenderer, type RenderOutput, type RenderRequest } from './types.js';
 
 export interface ChromiumPoolOptions {
@@ -82,7 +82,8 @@ export class ChromiumPool implements FrameRenderer {
   async #ensureBrowser(): Promise<Browser> {
     if (this.#closed) throw new Error('Renderer pool đã đóng');
     if (this.#browser?.isConnected()) return this.#browser;
-    this.#launching ??= chromium.launch({ headless: true }).then(
+    // Người dùng pool tự đóng Chromium khi nhận tín hiệu; để Playwright bắt thì nó gọi process.exit(130) tranh với họ.
+    this.#launching ??= chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false }).then(
       (browser) => {
         this.#browser = browser;
         this.#launching = undefined;
@@ -151,8 +152,10 @@ export class ChromiumPool implements FrameRenderer {
         theme: request.theme,
         device: request.device,
         projectDir: request.projectDir,
+        ...(request.colorOnly !== undefined && { colorOnly: request.colorOnly }),
       });
-      return { images: await buildSnapshotImages(png, request.width, request.height), checks, nodes };
+      const images = await buildSnapshotImages(png, request.width, request.height);
+      return { images, ...(request.png1x && { png1x: await buildPng1x(png, request.width, request.height) }), checks, nodes };
     })();
 
     try {

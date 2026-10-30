@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { WS } from './support/env.js';
 import { canvasUrl, frameCenter, frameSlot, rectOf, settle, worldTransform, zoomPercent } from './support/canvas.js';
 import { AGENT, centreOfLocator, commentFiles, frameVersion, nodeRect, pinOf, readComment, seedId, seedSampleWithout, writeAtomic, writeComment, type Seed } from './support/comments.js';
+import { quietServer } from './support/checks.js';
 import { clickNode, cssRect, nodeIn, setMode } from './support/live.js';
 import { ensureWorkspace, projectDir, seedSample, waitForSnapshots } from './support/studio.js';
 
@@ -46,6 +47,8 @@ test.describe('US-30: tạo góp ý', () => {
     await ensureWorkspace(WS, 'StarNest');
     await seedSample(WS, A).catch(() => undefined);
     await waitForSnapshots(WS, A);
+    // Server còn kiểm nền project vừa nạp (mọi frame × 2 theme), và còn nạp comment nếu hook vừa ghi: đợi rảnh rồi mới chạy test.
+    await quietServer(3000, 45_000);
   });
 
   test('bấm C rồi bấm S07.next: mở ô soạn tại chỗ; ⇧Enter xuống dòng, Enter gửi; file comments/<ulid>.json đúng CommentSchema', async ({ page }) => {
@@ -174,6 +177,7 @@ test.describe('US-31: ghim và popover thread', () => {
     ids['wontfix'] = await writeComment(A, { n: 102, frame: 'S03', node: 'S03', offset: { x: 0.75, y: 0.2 }, createdAt: at(20), status: 'wontfix', body: 'Đề nghị đổi màu', replies: [{ by: AGENT, body: 'Giữ nguyên theo brief', at: at(30) }] });
     ids['fixed'] = await writeComment(A, { n: 103, frame: 'S03', node: 'S03', offset: { x: 0.25, y: 0.5 }, createdAt: at(40), status: 'fixed', body: 'Chữ hơi nhỏ', replies: [{ by: AGENT, body: 'Đã tăng cỡ chữ', at: at(50) }] });
     ids['closed'] = await writeComment(A, { n: 104, frame: 'S03', node: 'S03', offset: { x: 0.75, y: 0.5 }, createdAt: at(55), status: 'closed', body: 'Đã xong từ trước' });
+    await quietServer(3000, 45_000);
   });
 
   const openFrame = async (page: Page) => {
@@ -290,6 +294,8 @@ test.describe('US-31: ghim và popover thread', () => {
     await expect(box.getByText('Câu trả lời của tôi')).toBeVisible();
     await expect.poll(async () => (await readComment(A, ids['open'] as string)).messages.length).toBe(2);
     expect((await readComment(A, ids['open'] as string)).messages[1]).toMatchObject({ body: 'Câu trả lời của tôi', author: { kind: 'human' } });
+    // Tin có thể hiện qua WS trước khi request gửi trả về; ô trả lời chỉ được xoá lúc đó, gõ trước thì mất chữ.
+    await expect(box.getByRole('textbox')).toHaveValue('');
     await box.getByRole('textbox').pressSequentially('Không cần sửa vì đúng brief');
     await box.getByRole('button', { name: 'Không sửa', exact: true }).click();
     await expect.poll(async () => (await readComment(A, ids['open'] as string)).status).toBe('wontfix');
@@ -350,6 +356,7 @@ test.describe('US-30, US-33: ghim đi theo phần tử và phần tử đã đ�
     await seedSample(WS, B).catch(() => undefined);
     await waitForSnapshots(WS, B);
     id = await writeComment(B, { n: 201, frame: 'S07', node: 'S07.next', offset, textQuote: 'Câu tiếp', createdAt: '2026-10-29T11:00:00+07:00', body: 'Nút này nên rõ hơn' });
+    await quietServer(3000, 45_000);
   });
 
   test('sửa HTML để S07.next dịch chỗ: ghim ở iframe nằm cách điểm rect × offset ≤ 2 px, không có nhãn Phần tử đã đổi', async ({ page }) => {
@@ -445,6 +452,7 @@ test.describe('US-32: panel Góp ý và Chép cho agent', () => {
     await seedSample(WS, D).catch(() => undefined);
     await waitForSnapshots(WS, D);
     for (const seed of seeds) await writeComment(D, seed);
+    await quietServer(3000, 45_000);
   });
 
   const openCanvas = async (page: Page, query = '') => {

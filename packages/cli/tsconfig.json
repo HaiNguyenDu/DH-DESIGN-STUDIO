@@ -3,7 +3,11 @@
   "compilerOptions": {
     "composite": true,
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "lib": [
+      "ES2023",
+      "DOM"
+    ]
   },
   "include": [
     "src"
@@ -18,6 +22,15 @@
     },
     {
       "path": "../core"
+    },
+    {
+      "path": "../checks"
+    },
+    {
+      "path": "../renderer"
+    },
+    {
+      "path": "../tokens"
     }
   ]
 }

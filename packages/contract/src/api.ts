@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { ResolvedAnchor } from './anchor.js';
-import type { FrameChecks } from './checks.js';
+import type { CheckCounts, WaivedFrameChecks, WaivedFinding } from './checks.js';
 import { CommentAnchorSchema } from './comment.js';
 import type { Comment } from './comment.js';
 import { ProjectSchema, ProjectSectionSchema, ThemesSchema } from './project.js';
-import { DeviceId, FrameId, FrameVersion, Platform, ProjectRef, Slug, ThemeName, Ulid, uniqueArray, uniqueBy } from './primitives.js';
+import { DeviceId, FrameId, FrameVersion, NodeId, Platform, ProjectRef, RuleId, Slug, ThemeName, Ulid, uniqueArray, uniqueBy } from './primitives.js';
+import { ScreenStatusSchema, type ScreenStatus } from './screen.js';
 
 /** Hợp đồng REST/WS của server (docs/04 mục 5.3 và 5.4). */
 
@@ -48,6 +49,18 @@ export const PatchCommentBodySchema = z.strictObject({
   reason: Name.optional(),
 });
 export type PatchCommentBody = z.infer<typeof PatchCommentBodySchema>;
+
+/** Đổi trạng thái màn (docs/03 mục 5). Sang `in-review` mà còn lỗi Chặn chưa miễn trừ thì server trả `GATE_BLOCKED`. */
+export const FrameStatusBodySchema = z.strictObject({ status: ScreenStatusSchema });
+export type FrameStatusBody = z.infer<typeof FrameStatusBodySchema>;
+
+/** Thêm miễn trừ cho một vi phạm của frame trong URL. `by` và `at` do server đặt. `reason` rỗng thì server trả `REASON_REQUIRED`. */
+export const AddWaiverBodySchema = z.strictObject({
+  rule: RuleId,
+  node: NodeId,
+  reason: z.string(),
+});
+export type AddWaiverBody = z.infer<typeof AddWaiverBodySchema>;
 
 export const WorkspaceParamsSchema = z.strictObject({ ws: Slug });
 export const ProjectParamsSchema = z.strictObject({ ws: Slug, p: Slug });
@@ -120,6 +133,8 @@ export interface CanvasFrame {
   y: number;
   width: number;
   height: number;
+  /** Trạng thái của màn chứa frame (frame màn hình và frame trạng thái); frame Design System không có. */
+  status?: ScreenStatus;
   error: RenderErrorRecord | null;
 }
 
@@ -151,12 +166,63 @@ export interface CanvasResponse {
   errors: FileError[];
 }
 
+export type ChecksStatus = 'pending' | 'ready' | 'error';
+
 export interface FrameChecksResponse {
   frame: string;
   version: string | null;
   theme: string;
-  status: 'pending' | 'ready' | 'error';
-  checks?: FrameChecks;
+  status: ChecksStatus;
+  checks?: WaivedFrameChecks;
+  error?: RenderErrorRecord;
+}
+
+/** Kết quả kiểm của một frame ở một theme trong phản hồi cả project. `counts` chỉ đếm vi phạm chưa miễn trừ; `ready` mới có `findings`. */
+export interface ThemeChecksSummary {
+  version: string | null;
+  status: ChecksStatus;
+  counts: CheckCounts;
+  /** Lúc chạy xong lần kiểm này; chỉ có khi `ready`. */
+  ranAt?: string;
+  findings?: WaivedFinding[];
+  error?: RenderErrorRecord;
+}
+
+export interface FrameChecksSummary {
+  version: string | null;
+  /** Theo theme của project. */
+  themes: Record<string, ThemeChecksSummary>;
+  /** Tổng chưa miễn trừ trên mọi theme. */
+  counts: CheckCounts;
+}
+
+export interface ProjectChecksResponse {
+  project: string;
+  themes: string[];
+  /** Theo mã frame. */
+  frames: Record<string, FrameChecksSummary>;
+}
+
+/** Mã lỗi của lệnh đổi trạng thái và thêm miễn trừ. Body lỗi luôn có `statusCode`, `code`, `message`. */
+export type GateErrorCode = 'GATE_BLOCKED' | 'REASON_REQUIRED';
+
+/** Lỗi Chặn chưa miễn trừ đang giữ frame lại: `blocking` liệt kê từng vi phạm để UI và CLI hiện ra. */
+export interface GateBlockedError {
+  statusCode: number;
+  code: 'GATE_BLOCKED';
+  message: string;
+  /** Số vi phạm đang chặn theo từng theme (chỉ theme có vi phạm). */
+  counts: Record<string, number>;
+  blocking: { frame: string; rule: string; theme: string; node?: string; message: string }[];
+}
+
+/** Chụp một frame ở một theme cho CLI (`studio snap`): PNG 1x và 2x mã hoá base64. Frame lỗi render thì `status: "error"`. */
+export interface SnapResponse {
+  frame: string;
+  version: string | null;
+  theme: string;
+  status: 'ready' | 'error';
+  png?: { '1x': string; '2x': string };
   error?: RenderErrorRecord;
 }
 

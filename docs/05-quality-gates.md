@@ -34,12 +34,17 @@ Mức:
 
 | Mã | Mức | Luật | Cách đo |
 |---|---|---|---|
-| C-A11Y-01 | Chặn | Tương phản chữ ≥ 4.5:1; chữ lớn (≥ 24 px, hoặc ≥ 18.66 px đậm 600+) ≥ 3:1 | Màu chữ tính được so với màu nền lấy mẫu từ ảnh chụp tại hộp chữ (đã ẩn chữ), lấy giá trị xấu nhất |
-| C-A11Y-02 | Chặn | Icon có nghĩa và viền của control ≥ 3:1 | Như trên, với `data-role` thuộc nhóm control |
+| C-A11Y-01 | Chặn | Tương phản chữ ≥ 4.5:1; chữ lớn (≥ 24 px, hoặc ≥ 18.66 px đậm 600+) ≥ 3:1 | Hai đường, lấy giá trị xấu nhất (xem dưới bảng) |
+| C-A11Y-02 | Chặn | Icon có nghĩa (bỏ icon `aria-hidden="true"`) và viền của control ≥ 3:1 | Như trên. Viền control lấy mẫu vòng 1 đến 2 px ngay bên ngoài control; control không có viền thì so nền của control với nền xung quanh |
 | C-A11Y-03 | Chặn | Ô bấm ≥ 48 × 48 dp (Android) / 44 × 44 pt (iOS) | Hộp của `button`, `a`, `[role=button]`, `[data-nav]`, có tính vùng mở rộng bằng padding |
 | C-A11Y-04 | Nên sửa | Cỡ chữ ≥ 12 | Đo |
 | C-A11Y-05 | Chặn | Nút chỉ có icon phải có `aria-label` | DOM |
 | C-A11Y-06 | Nên sửa | Hai ô bấm cách nhau ≥ 8 | Đo |
+
+Cách đo tương phản (C-A11Y-01, C-A11Y-02), theo từng theme (luật chạy ở mọi theme của project):
+- **Đường nền phẳng**: màu chữ và màu nền tính từ computed style, nền trộn alpha source-over theo từng lớp tổ tiên và tích `opacity`. Dùng khi dưới chữ chỉ có màu đặc, không cần chụp.
+- **Đường ảnh chụp**: khi dưới chữ hoặc icon có ảnh, gradient hay phần tử khác chồng lên, chèn style ẩn chữ (`-webkit-text-fill-color: transparent`), chụp một ảnh full-frame, đọc bằng `pngjs` rồi lấy **min trên mọi điểm ảnh** nằm trong hộp chữ của từng dòng (co 1 px mỗi cạnh). Một dải sáng nhỏ nằm dưới chữ vẫn bị bắt, kể cả khi nền cha tối.
+- Tỉ lệ tương phản là giá trị thấp nhất của hai đường. Luật tự viết, không dùng axe-core: ngưỡng target-size của axe là 24 px (thấp hơn 44/48) và tên ligature của icon (`close`) được axe coi là nhãn hợp lệ.
 
 ### 1.3 Token và hệ thống
 
@@ -85,7 +90,7 @@ Các luật C-STYLE-01, C-STYLE-02 và C-STYLE-03 (cấm gradient, blur, glow) *
 |---|---|---|
 | C-ASSET-01 | Chặn | Không ảnh hỏng, không ảnh rỗng |
 | C-ASSET-02 | Chặn | Mọi ảnh có dòng trong `SOURCES.json` |
-| C-ASSET-03 | Chặn | Không ký tự rơi về font dự phòng (ô vuông): mọi chữ được phủ bởi font khai báo, kiểm bằng `document.fonts.check` theo từng đoạn chữ |
+| C-ASSET-03 | Chặn | Không ký tự rơi về font dự phòng (ô vuông): mọi chữ được phủ bởi font khai báo. Đo bằng CDP `CSS.getPlatformFontsForNode` trên từng phần tử lá có chữ: Chặn khi có font ngoài danh sách khai báo mà `glyphCount > 0`. Riêng `.icon` còn đòi tổng `glyphCount` của font khai báo bằng đúng 1 (tên ligature sai như `closee` ra nhiều glyph). Không dùng `document.fonts.check`: nó vẫn trả `true` khi chữ đã rơi về font dự phòng; chỉ dùng để chờ font tải xong |
 | C-ASSET-04 | Nên sửa | Ảnh không lớn hơn 2 lần kích thước hiển thị; không nhỏ hơn 1.5 lần (bị vỡ trên màn 2×) |
 | C-ASSET-05 | Chặn | Không tài nguyên từ mạng |
 

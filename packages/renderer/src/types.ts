@@ -11,11 +11,17 @@ export interface RenderRequest {
   device: string;
   width: number;
   height: number;
+  /** Chỉ chạy luật phụ thuộc màu. Bỏ trống thì theo theme: theme đầu chạy đủ luật, theme sau chỉ luật màu. */
+  colorOnly?: boolean;
+  /** Xuất thêm PNG 1x (cho `studio snap`) vào `RenderOutput.png1x`. */
+  png1x?: boolean;
 }
 
 export interface RenderOutput {
   /** Ảnh theo mức (docs/04 mục 5.2): 2x là PNG, 1x và 0.25x là WebP. */
   images: Record<SnapshotLevelName, Uint8Array>;
+  /** Có khi request đặt `png1x`. */
+  png1x?: Uint8Array;
   checks: FrameChecks;
   /** Bản đồ node (AC20). Core coi kết quả là đủ chỉ khi có cả ảnh, checks và nodes. */
   nodes: FrameNodes;

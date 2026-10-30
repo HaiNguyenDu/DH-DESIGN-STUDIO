@@ -1,34 +1,41 @@
-import { FrameChecksSchema, type CheckFinding, type FrameChecks } from '@studio/contract';
+import { CheckFindingSchema, FrameChecksSchema, type CheckFinding, type FrameChecks } from '@studio/contract';
 import type { Page } from 'playwright';
+import { buildContext } from './context.js';
+import { rules } from './registry.js';
+import type { CheckRule, RunChecksInput } from './types.js';
 
-export interface CheckContext {
-  frame: string;
-  version: string;
-  theme: 'light' | 'dark';
-  device: string;
-  projectDir: string;
-}
+export * from './devices.js';
+export * from './dom.js';
+export * from './registry.js';
+export * from './static-css.js';
+export * from './tokens.js';
+export * from './types.js';
 
-/** Một luật kiểm (docs/05 mục 1): chạy trên DOM đã render, trả về các vi phạm. */
-export interface CheckRule {
-  id: string;
-  severity: CheckFinding['severity'];
-  run(page: Page, ctx: CheckContext): Promise<CheckFinding[]>;
-}
-
-/** Danh sách luật. Ở mốc này chưa có luật nào, nên mọi frame cho kết quả rỗng. */
-export const rules: CheckRule[] = [];
-
-export async function runChecks(page: Page, ctx: CheckContext): Promise<FrameChecks> {
+/**
+ * Chạy bộ kiểm trên page đã render xong, ở đúng kích thước thiết bị và theme của `input`.
+ * Luật phụ thuộc màu chạy ở mọi theme; luật còn lại chỉ chạy ở theme đầu của project, vì kết quả không đổi theo theme.
+ */
+export async function runChecks(page: Page, input: RunChecksInput, ruleSet: readonly CheckRule[] = rules): Promise<FrameChecks> {
+  const ctx = await buildContext(page, input);
   const findings: CheckFinding[] = [];
-  for (const rule of rules) findings.push(...(await rule.run(page, ctx)));
+  const colorOnly = input.colorOnly ?? !ctx.isFirstTheme;
+  for (const rule of ruleSet) {
+    if (colorOnly && !rule.colorDependent) continue;
+    let raw;
+    try {
+      raw = await rule.run(page, ctx);
+    } catch (error) {
+      throw new Error(`Luật ${rule.id} lỗi: ${(error as Error).message}`, { cause: error });
+    }
+    for (const item of raw) findings.push(CheckFindingSchema.parse({ ...item, rule: rule.id, severity: rule.severity, theme: input.theme }));
+  }
   const counts = { block: 0, should: 0, hint: 0 };
   for (const finding of findings) counts[finding.severity] += 1;
   return FrameChecksSchema.parse({
     schemaVersion: 1,
-    frame: ctx.frame,
-    version: ctx.version,
-    theme: ctx.theme,
+    frame: input.frame,
+    version: input.version,
+    theme: input.theme,
     ranAt: new Date().toISOString(),
     findings,
     counts,

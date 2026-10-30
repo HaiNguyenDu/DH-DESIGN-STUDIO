@@ -113,7 +113,7 @@ export async function seedSampleWithout(project: string, skip: RegExp): Promise<
   });
 }
 
-export const resetProject = (project: string) => rm(projectDir(WS, project), { recursive: true, force: true });
+export const resetProject = (project: string) => rm(projectDir(WS, project), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
 export const pinOf = (page: Page, id: string): Locator => page.locator(`[data-testid="comment-pin"][data-pin="${id}"]`);
 

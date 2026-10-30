@@ -1,4 +1,5 @@
 import type {
+  AddWaiverBody,
   CanvasResponse,
   Comment,
   CommentsResponse,
@@ -8,7 +9,12 @@ import type {
   PatchCommentBody,
   PatchProjectBody,
   Project,
+  ProjectChecksResponse,
   ProjectSummary,
+  FrameChecksResponse,
+  GateBlockedError,
+  Screen,
+  ScreenStatus,
   SnapshotLevelName,
   Workspace,
   WorkspaceSummary,
@@ -19,13 +25,14 @@ export interface ApiIssue {
   message: string;
 }
 
-/** Lỗi từ server: `code` là mã nghiệp vụ (SLUG_CONFLICT, ...), `issues` có khi body sai schema. */
+/** Lỗi từ server: `code` là mã nghiệp vụ (SLUG_CONFLICT, ...), `issues` có khi body sai schema, `gate` có khi `GATE_BLOCKED`. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
     readonly issues: ApiIssue[] = [],
+    readonly gate?: Pick<GateBlockedError, 'counts' | 'blocking'>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -39,8 +46,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    const payload = (await response.json().catch(() => ({}))) as { code?: string; message?: string; issues?: ApiIssue[] };
-    throw new ApiError(response.status, payload.code ?? 'HTTP_ERROR', payload.message ?? response.statusText, payload.issues);
+    const payload = (await response.json().catch(() => ({}))) as { code?: string; message?: string; issues?: ApiIssue[] } & Partial<GateBlockedError>;
+    const gate = payload.code === 'GATE_BLOCKED' && payload.counts && payload.blocking ? { counts: payload.counts, blocking: payload.blocking } : undefined;
+    throw new ApiError(response.status, payload.code ?? 'HTTP_ERROR', payload.message ?? response.statusText, payload.issues, gate);
   }
   return (await response.json()) as T;
 }
@@ -55,6 +63,17 @@ export const api = {
   patchProject: (ws: string, project: string, body: PatchProjectBody) => request<Project>('PATCH', `/api/projects/${enc(ws)}/${enc(project)}`, body),
   getCanvas: (ws: string, project: string, theme?: string) =>
     request<CanvasResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/canvas${theme ? `?theme=${theme}` : ''}`),
+  /** Kết quả kiểm của mọi frame ở mọi theme (vi phạm kèm trạng thái miễn trừ, số đếm chưa miễn trừ). */
+  getChecks: (ws: string, project: string) => request<ProjectChecksResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/checks`),
+  /** Chạy lại bộ kiểm của một frame (mọi theme, hoặc một theme); trả kết quả từng theme. */
+  runChecks: (ws: string, project: string, frame: string) =>
+    request<FrameChecksResponse[]>('POST', `/api/projects/${enc(ws)}/${enc(project)}/frames/${enc(frame)}/checks/run`),
+  /** Đổi trạng thái của màn chứa frame. Sang `in-review` mà còn lỗi Chặn chưa miễn trừ thì ném `ApiError` 409 `GATE_BLOCKED` kèm `gate`. */
+  setFrameStatus: (ws: string, project: string, frame: string, status: ScreenStatus) =>
+    request<{ frame: string; status: ScreenStatus; updatedAt: string }>('POST', `/api/projects/${enc(ws)}/${enc(project)}/frames/${enc(frame)}/status`, { status }),
+  /** Miễn trừ một vi phạm Chặn của frame; `reason` rỗng thì server trả 400 `REASON_REQUIRED`. */
+  addWaiver: (ws: string, project: string, frame: string, body: AddWaiverBody) =>
+    request<Screen['waivers'][number]>('POST', `/api/projects/${enc(ws)}/${enc(project)}/frames/${enc(frame)}/waivers`, body),
   /** Góp ý của project kèm vị trí ghim tính trên bản đồ node của `theme`. */
   listComments: (ws: string, project: string, theme?: string) =>
     request<CommentsResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/comments${theme ? `?theme=${theme}` : ''}`),

@@ -1,11 +1,14 @@
 import { memo, useMemo, useRef, type ReactNode } from 'react';
 import type { CanvasSection } from '@studio/contract';
+import type { ChecksStore, FrameBadge } from '../checks/checks-store.js';
+import { useFrameBadge } from '../checks/useChecks.js';
 import type { CommentStore } from '../comments/comment-store.js';
 import { useOpenCount } from '../comments/useComments.js';
 import { vi } from '../i18n/vi.js';
 import { Icon } from '../shell/Icon.js';
 import type { CameraStore } from './camera-store.js';
 import { fullLabel, type FrameInfo } from './frame-info.js';
+import { StatusMark } from './StatusControl.js';
 import { SECTION_LABEL_GAP } from './layout.js';
 import type { FrameLabelMode } from './layout.js';
 import { useScreenRect } from './useScreenRect.js';
@@ -27,9 +30,23 @@ const placeBox = (element: HTMLElement, rect: Rect) => {
   element.style.height = `${rect.height}px`;
 };
 
+/** Chấm kiểm trên nhãn frame: vòng nhỏ khi đang chạy, số lỗi Chặn chưa miễn trừ (tooltip theo từng theme), hoặc dấu hỏi khi bộ kiểm lỗi. */
+function CheckBadge({ badge }: { badge: FrameBadge }) {
+  if (badge.kind === 'running') return <span className="ring" role="status" aria-label={vi.checks.frameRunning} data-testid="frame-checking" />;
+  if (badge.kind === 'unknown') return <span className="fg-secondary" role="img" aria-label={vi.checks.frameUnknown} title={vi.checks.frameUnknown} data-testid="frame-unknown"><Icon name="help" size={12} /></span>;
+  const detail = badge.byTheme.map((item) => vi.checks.frameBadgeDetail(item.count, vi.checks.themeName(item.theme))).join(', ');
+  return (
+    <span className="count count--error has-tip" role="img" aria-label={vi.checks.frameBadge(badge.count, detail)} data-testid="frame-blocking">
+      {badge.count}
+      <span className="tooltip" role="tooltip">{detail}</span>
+    </span>
+  );
+}
+
 const FrameLabel = memo(function FrameLabel({
   store,
   comments,
+  checks,
   frame,
   mode,
   selected,
@@ -38,6 +55,7 @@ const FrameLabel = memo(function FrameLabel({
 }: {
   store: CameraStore;
   comments: CommentStore;
+  checks: ChecksStore;
   frame: FrameInfo;
   mode: FrameLabelMode;
   selected: boolean;
@@ -46,6 +64,7 @@ const FrameLabel = memo(function FrameLabel({
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const openComments = useOpenCount(comments, frame.id);
+  const badge = useFrameBadge(checks, frame.id);
   useScreenRect(store, ref, frame, placeLabel);
   if (mode === 'hidden') return null;
   const text = mode === 'full' ? fullLabel(frame) : frame.code;
@@ -73,12 +92,14 @@ const FrameLabel = memo(function FrameLabel({
       ) : (
         <span className="fnode__name">{text}</span>
       )}
+      {frame.kind === 'screen' && frame.status && <StatusMark status={frame.status} />}
       {openComments > 0 && (
         <span className="meta-count meta-count--comment" role="img" aria-label={vi.comments.openCount(openComments)} data-testid="frame-comments">
           <Icon name="msg" size={12} />
           <span className="mono">{openComments}</span>
         </span>
       )}
+      {badge && <CheckBadge badge={badge} />}
     </button>
   );
 });
@@ -116,6 +137,7 @@ interface OverlayLayerProps {
   hoverId: string | null;
   flashes: readonly FlashEntry[];
   comments: CommentStore;
+  checks: ChecksStore;
   onSelect: (id: string) => void;
   onZoomTo: (id: string) => void;
   /** Phần overlay của chế độ (Inspect), vẽ trên nhãn và viền frame. */
@@ -123,7 +145,7 @@ interface OverlayLayerProps {
 }
 
 /** Lớp overlay theo toạ độ màn hình (nhãn, viền chọn, viền loé), nằm ngoài `world` để cỡ chữ và nét 1 px không đổi theo zoom. */
-export function OverlayLayer({ store, sections, frames, labelMode, selectedId, hoverId, flashes, comments, onSelect, onZoomTo, children }: OverlayLayerProps) {
+export function OverlayLayer({ store, sections, frames, labelMode, selectedId, hoverId, flashes, comments, checks, onSelect, onZoomTo, children }: OverlayLayerProps) {
   const byId = useMemo(() => new Map(frames.map((frame) => [frame.id, frame])), [frames]);
   const selected = selectedId ? byId.get(selectedId) : undefined;
   const hover = hoverId && hoverId !== selectedId ? byId.get(hoverId) : undefined;
@@ -131,7 +153,7 @@ export function OverlayLayer({ store, sections, frames, labelMode, selectedId, h
     <div className="overlay">
       {sections.map((section) => <SectionLabel key={section.id} store={store} section={section} />)}
       {frames.map((frame) => (
-        <FrameLabel key={frame.id} store={store} comments={comments} frame={frame} mode={labelMode} selected={frame.id === selectedId} onSelect={onSelect} onZoomTo={onZoomTo} />
+        <FrameLabel key={frame.id} store={store} comments={comments} checks={checks} frame={frame} mode={labelMode} selected={frame.id === selectedId} onSelect={onSelect} onZoomTo={onZoomTo} />
       ))}
       {hover && <Ring store={store} frame={hover} className="fhover" testId="hover-ring" />}
       {selected && <Ring store={store} frame={selected} className="fsel" testId="selection-ring" />}

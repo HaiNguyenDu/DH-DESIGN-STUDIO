@@ -1,0 +1,2 @@
+inter-*.woff2: Inter, SIL Open Font License 1.1 (@fontsource-variable/inter).
+material-symbols-rounded.woff2: Material Symbols Rounded, Apache License 2.0 (@fontsource/material-symbols-rounded).

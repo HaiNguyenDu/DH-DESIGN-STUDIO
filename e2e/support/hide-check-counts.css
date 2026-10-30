@@ -1,0 +1,7 @@
+/* Số lỗi Chặn của sample-project (chấm trên nhãn frame, số trên tab Kiểm) phụ thuộc font của máy và việc bộ kiểm đã chạy xong chưa,
+   nên không đưa vào ảnh chuẩn của các test cũ. Layout giữ nguyên (visibility, không phải display). Ảnh chuẩn của e8 tắt file này. */
+[data-testid="check-tab-count"],
+[data-testid="frame-blocking"],
+[data-testid="frame-checking"] {
+  visibility: hidden !important;
+}

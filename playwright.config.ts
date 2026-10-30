@@ -8,7 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env['CI'],
   reporter: 'list',
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001 } },
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001, stylePath: './e2e/support/hide-check-counts.css' } },
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     headless: true,

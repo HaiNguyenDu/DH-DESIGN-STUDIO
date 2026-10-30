@@ -15,3 +15,7 @@ export async function buildSnapshotImages(png: Uint8Array, width: number, height
   const [x1, quarter] = await Promise.all([resize(SCALE['1x']), resize(SCALE['0.25x'])]);
   return { '2x': png, '1x': x1, '0.25x': quarter };
 }
+
+/** Ảnh 1x dạng PNG từ ảnh chụp 2x. */
+export const buildPng1x = (png: Uint8Array, width: number, height: number): Promise<Uint8Array> =>
+  sharp(png).resize(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), { fit: 'fill' }).png().toBuffer();

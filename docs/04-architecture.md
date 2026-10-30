@@ -171,8 +171,11 @@ Thư viện chính:
 - Một Chromium sống lâu, 2 đến 4 page, hàng đợi có ưu tiên (frame nhìn thấy > frame bẩn khác > việc nền).
 - Việc của mỗi lần render một frame: tải với `deviceScaleFactor: 2` đúng kích thước thiết bị → chờ runtime `ready` → chụp PNG → sinh mức ảnh 0.25×, 1× (WebP, sharp) → thu bản đồ node ngay trong page → chạy checks trên cùng page → ghi `.studio/snapshots/<frame>/<version>/<theme>@{2x,1x,0.25x}`, `.studio/nodes/<frame>/<version>/<theme>.json` và `.studio/checks/<frame>/<version>/<theme>.json`. Mỗi (phiên bản, theme) chụp riêng; project có `themes: ["light","dark"]` thì mỗi frame có hai ảnh.
 - Bản đồ node (`FrameNodes` trong `packages/contract/src/nodes.ts`): rect (toạ độ frame, px) và chữ của mọi phần tử `data-node`. Chữ đã gộp khoảng trắng và cắt ≤ 200 ký tự, không cắt giữa cặp surrogate. Id trùng thì lấy cái đầu; id sai dạng `NodeId` bị bỏ. Thu sau khi chụp ảnh và trước khi chạy checks, nên khớp với ảnh. Server dùng bản đồ này để giải neo comment khi frame chưa có iframe (`pins` trong `GET comments`).
+- Mỗi job là một cặp (phiên bản, theme) với context và page riêng (một page một theme; hai theme của một frame chạy song song, không đổi `data-theme` trên cùng page). Luật màu (`colorDependent`: C-A11Y-01, C-A11Y-02, C-TOK-01, C-TOK-07) chạy ở mọi theme; các luật còn lại chỉ chạy ở theme đầu của `project.themes`, nên cùng một lỗi không bị báo hai lần. Mỗi finding mang `theme`.
+- Khoá cache kiểm: kết quả ghi kèm `inputs`, là băm của `fixtures.json`, `glossary.json`, `SOURCES.json`, danh sách frame (id và file), `states` của màn, cộng `themes` và `contentLanguage` của `project.json`. Kết quả hết hiệu lực khi phiên bản của frame hoặc khoá này đổi (kể cả sau khi khởi động lại server); file kết quả cũ không có `inputs` coi như hết hiệu lực. Sửa `waivers` hay `status` trong `screen.json` không tạo job render: `waived` và `counts` tính lúc đọc.
 - Kết quả theo (phiên bản, theme); đã có đủ ba mức ảnh, `checks` và `nodes` thì không render lại (kể cả sau khi khởi động lại server với cùng `STUDIO_HOME`; lần quét đầu không phát `frame.snapshot`). Hàng đợi ưu tiên frame đang xem ở theme đang xem. Frame treo, ném lỗi hay thiếu file chỉ ra bản ghi lỗi `{code, file, message}` của riêng frame đó, pool vẫn chạy.
-- Mục tiêu: frame đổi → iframe đang mở cập nhật ≤ 500 ms; ảnh chụp và kết quả kiểm ≤ 3 s.
+- Mục tiêu: frame đổi → iframe đang mở cập nhật ≤ 500 ms; ảnh chụp và kết quả kiểm ≤ 3 s. Số đo p95 của từng bước ở `PR_NOTES.md` mục 10; `scripts/bench-checks.mjs` chạy lại được.
+- `snap` (CLI) đi qua cùng hàng đợi và renderer: luôn vẽ lại, kèm ảnh PNG 1× (`png1x`) ngoài 2×; không ghi vào `.studio/snapshots`.
 
 ### 5.3 API REST (cổng 4317, chỉ `127.0.0.1`)
 
@@ -180,13 +183,16 @@ Thư viện chính:
 |---|---|---|
 | GET | `/api/workspaces` | Danh sách workspace kèm số project |
 | POST | `/api/workspaces` | Tạo workspace |
-| GET | `/api/workspaces/:ws/projects` | Project kèm tóm tắt (số màn, góp ý mở, lỗi chặn, cập nhật) |
+| GET | `/api/workspaces/:ws/projects` | Project kèm tóm tắt (số màn, góp ý mở, lỗi chặn, cập nhật). `blockingErrors` là tổng lỗi Chặn chưa miễn trừ **gộp mọi theme** của project (chỉ tính kết quả còn hiệu lực) |
 | POST | `/api/workspaces/:ws/projects` | Tạo project theo khuôn mẫu |
 | PATCH | `/api/projects/:ws/:p` | Đổi tên, ảnh bìa, lưu trữ |
 | GET | `/api/projects/:ws/:p/canvas[?theme=]` | Page, section, frame và vị trí đã tính; không có `theme` thì theo theme đầu của `project.themes` (cùng quy tắc với `checks`) |
-| GET | `/api/projects/:ws/:p/frames/:id/checks[?theme=]` | Kết quả kiểm của phiên bản hiện tại; không có `theme` thì theo theme đầu của `project.themes` |
-| POST | `/api/projects/:ws/:p/frames/:id/status` | Đổi trạng thái màn (kiểm cổng chặn) |
-| POST | `/api/projects/:ws/:p/frames/:id/waivers` | Thêm miễn trừ |
+| GET | `/api/projects/:ws/:p/frames/:id/checks[?theme=]` | Kết quả kiểm của phiên bản hiện tại, finding đã miễn trừ có `waived`; không có `theme` thì theo theme đầu của `project.themes` |
+| GET | `/api/projects/:ws/:p/checks` | Kết quả kiểm cả project: mọi frame × mọi theme, mỗi mục `pending` \| `ready` \| `error` kèm đếm Chặn/Nên sửa/Gợi ý chưa miễn trừ |
+| POST | `/api/projects/:ws/:p/frames/:id/status` | Body `{ status }`. Đổi trạng thái màn, kiểm cổng chặn khi sang `in-review`. Trả `{ frame, status, updatedAt }` |
+| POST | `/api/projects/:ws/:p/frames/:id/waivers` | Body `{ rule, node, reason }`. Thêm miễn trừ, trả 201 kèm bản ghi `{ rule, frame, node, reason, by, at }` |
+| POST | `/api/projects/:ws/:p/frames/:id/checks/run[?theme=]` | Cho CLI: chạy kiểm bằng renderer của server; không có `theme` thì chạy mọi theme |
+| POST | `/api/projects/:ws/:p/frames/:id/snap[?theme=]` | Cho CLI: chụp PNG 1× và 2× (base64) bằng renderer của server; không có `theme` thì theme đầu |
 | GET | `/api/projects/:ws/:p/comments[?theme=]` | `{ comments: Comment[], pins: Record<id, { point, via, changed, pending }> }`; `pins` là vị trí ghim đã giải neo trên bản đồ node của phiên bản hiện tại (`pending: true` là chưa có bản đồ, dùng `framePoint`) |
 | POST | `/api/projects/:ws/:p/comments` | Tạo thread. Body `{ frame, anchor: { node, offset, framePoint, textQuote? }, body }`; server đặt `id` (ULID), `frameVersion` hiện tại, `status: open`, `createdBy` và tin đầu kind `human` |
 | POST | `/api/projects/:ws/:p/comments/:id/messages` | Trả lời. Body `{ body }` |
@@ -195,6 +201,12 @@ Thư viện chính:
 | GET | `/api/projects/:ws/:p/compare?frame=S07&a=<ver>&b=<ver>` | Ảnh khác biệt và % thay đổi |
 | GET | `/snapshots/:ws/:p/:frame/:version/:level[?theme=]` | Ảnh chụp (cùng quy tắc `theme` mặc định) |
 | POST | `/api/projects/:ws/:p/exports/static` · `/figma-plan` | Xuất |
+
+Cổng chặn (`status`): sang `in-review` thì xét mọi frame của màn (index và từng state) × mọi theme của project; còn lỗi Chặn chưa miễn trừ, hoặc frame chưa kiểm được (lỗi render), thì trả 409 `GATE_BLOCKED` với body `{ statusCode, code, message, counts, blocking[] }` (`counts` theo theme, `blocking[]` gồm `frame`, `rule`, `theme`, `node?`, `message`) và `screen.json` không đổi. Frame chưa có kết quả được kiểm trước khi quyết. Miễn trừ khớp theo (`rule`, `frame`, `node`) và áp cho mọi theme; vi phạm không có `node` khớp node gốc của frame (`S07@het-gio` → `S07`). Các chuyển trạng thái khác không kiểm gì. Chỉ human đặt `approved`: client khai mình là agent bằng header `X-Studio-Actor: agent[:<tên>]` (CLI gửi `agent:cli`), agent đặt `approved` thì 403 `STATUS_FORBIDDEN`. Đổi trạng thái và thêm miễn trừ ghi `screen.json` nguyên tử, xếp hàng theo file, phát `project.updated` đúng một lần.
+
+Lỗi của status và waivers: 404 (`FRAME_NOT_FOUND`), 400 (`REASON_REQUIRED`, body sai schema), 403 (`STATUS_FORBIDDEN`), 409 (`GATE_BLOCKED`).
+
+**`$STUDIO_HOME/server.json`**: `main.ts` ghi `{ pid, port, framePort, startedAt }` sau khi cả hai cổng đã nghe và xoá khi tắt (chỉ xoá nếu file còn là của pid này). CLI đọc file này để biết có server đang chạy hay không (mục 6).
 
 Mọi lần ghi comment dùng ghi nguyên tử (file tạm rồi đổi tên), xếp hàng theo từng comment và đọc bản hiện tại từ đĩa trước khi ghi, nên không đè lên lần agent sửa tay. Lỗi: 404 (`COMMENT_NOT_FOUND`), 403 (`COMMENT_FORBIDDEN`), 400 (`REASON_REQUIRED`, body sai schema).
 
@@ -212,8 +224,10 @@ Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại 
 
 ## 6. CLI `studio`
 
-- Chạy được **khi server tắt**: CLI dùng thẳng `packages/contract`, `renderer`, `checks`. Server bật thì CLI dùng chung renderer qua API để không mở thêm Chromium.
-- Mọi lệnh có `--json`. Mã thoát: `0` ổn, `1` sai cú pháp, `2` còn lỗi chặn, `3` không tìm thấy, `4` dữ liệu không hợp lệ.
+- Chạy được **khi server tắt**: CLI dùng thẳng `packages/core`, `renderer`, `checks`, `tokens`, không kéo theo NestJS. Server bật thì `check`, `snap` và `status` dùng chung renderer qua REST để không mở thêm Chromium.
+- Phát hiện server: đọc `$STUDIO_HOME/server.json`; chỉ dùng khi `pid` còn sống và server trả lời trong 500 ms. File cũ (pid đã chết), cổng không ai nghe, server không trả lời hay `server.json` hỏng thì CLI chạy cục bộ. `tokens build` luôn chạy cục bộ.
+- Mọi lệnh có `--json`: kết quả ra stdout, lỗi là JSON ra stderr. Mã thoát: `0` ổn, `1` sai cú pháp, `2` còn lỗi chặn (JSON kèm `counts` và `findings`), `3` không tìm thấy, `4` dữ liệu không hợp lệ.
+- CLI là agent: `studio status … approved` và mọi cách agent đặt `approved` ra mã `4`.
 - Tham chiếu project dạng `<workspace>/<project>`; trong thư mục project thì bỏ qua được.
 
 | Lệnh | Việc |
@@ -221,10 +235,10 @@ Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại 
 | `studio workspace create <slug> --name` | Tạo workspace |
 | `studio project create <ws>/<slug> --name --platform android --device android-medium --lang vi` | Tạo project theo khuôn mẫu (có sẵn base.css, khung thiết bị, tokens mẫu, .gitignore) |
 | `studio screen create <ws>/<p> S07 --name "Làm bài thi" --section theory [--state het-gio:"Hết giờ"]` | Sinh thư mục màn và file mẫu |
-| `studio tokens build <ws>/<p>` | DTCG → tokens.css, tokens.contrast.json |
-| `studio check <ws>/<p> [--frame S07] [--changed]` | Chạy bộ kiểm |
-| `studio snap <ws>/<p> --frame S07 [--full] [--out dir]` | Ảnh PNG 1× và 2×, in đường dẫn |
-| `studio status <ws>/<p> S07 in-review` | Đổi trạng thái (bị chặn nếu còn lỗi chặn) |
+| `studio tokens build <ws>/<p>` | DTCG → tokens.css, tokens.contrast.json. In `{ project, themes, files: { css, contrast } }`; token sai schema ra mã 4 kèm `issues[{ path, message }]` và hai file giữ nguyên |
+| `studio check <ws>/<p> [--frame S07[@state]] [--theme light]` | Chạy bộ kiểm; mặc định mọi frame và mọi theme. In `{ project, findings[], counts }`; mã 2 khi còn lỗi Chặn chưa miễn trừ. `--changed` và `--project-wide` (mục 1.8 của docs/05) chưa làm |
+| `studio snap <ws>/<p> --frame S07 [--theme light] [--out dir]` | Ảnh PNG 1× và 2× cho từng theme, ghi vào `--out` (mặc định `<project>/.studio/snap/<frame>`) với tên `<frame>.<theme>.<1x\|2x>.png`. In `{ frame, version, images: [{ theme, scale, width, height, path }] }`, không có base64. `--full` chưa làm |
+| `studio status <ws>/<p> S07 in-review` | Đổi trạng thái; sang `in-review` bị chặn (mã 2) nếu còn lỗi Chặn chưa miễn trừ ở bất kỳ frame hay theme nào của màn |
 | `studio comments <ws>/<p> [--status open] [--frame S07]` | Liệt kê góp ý |
 | `studio reply <ws>/<p> <id> "nội dung" [--fixed|--wontfix "lý do"]` | Trả lời, đánh dấu |
 | `studio review start <ws>/<p> --frames S01,S07` | Mở vòng review mới |

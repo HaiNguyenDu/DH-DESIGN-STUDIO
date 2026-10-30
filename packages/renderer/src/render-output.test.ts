@@ -92,3 +92,48 @@ describe('AC3, AC20: ảnh nhiều mức và bản đồ node của một lần 
     expect(FrameNodesSchema.safeParse(result.nodes).success).toBe(true);
   }, 60_000);
 });
+
+describe('cờ của request: png1x và colorOnly', () => {
+  let dir: string;
+  const pool = new ChromiumPool({ pages: 1, jobTimeoutMs: 30_000 });
+  const request = (extra: { theme?: 'light' | 'dark'; colorOnly?: boolean; png1x?: boolean } = {}) => ({
+    frame: 'S01',
+    version: 'ffffffffffff',
+    theme: extra.theme ?? 'light',
+    projectDir: dir,
+    file: join(dir, 'screens/S01/emoji.html'),
+    device: 'android-medium',
+    width: WIDTH,
+    height: HEIGHT,
+    ...extra,
+  });
+  const rules = (output: RenderOutput) => output.checks.findings.map((finding) => finding.rule);
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'studio-render-flags-'));
+    await cp(SAMPLE, dir, { recursive: true });
+    await writeFile(join(dir, 'screens/S01/emoji.html'), '<!doctype html><html><body><p data-node="S01.title">Xin chào 😀</p></body></html>');
+    await pool.start();
+  }, 60_000);
+
+  afterAll(async () => {
+    await pool.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('png1x: ảnh PNG đúng cỡ frame; không đặt cờ thì không có', async () => {
+    const output = await pool.render(request({ png1x: true }));
+    const png = output.png1x;
+    expect(png).toBeDefined();
+    const meta = await sharp(png).metadata();
+    expect({ format: meta.format, width: meta.width, height: meta.height }).toEqual({ format: 'png', width: WIDTH, height: HEIGHT });
+    expect((await pool.render(request())).png1x).toBeUndefined();
+  }, 60_000);
+
+  it('colorOnly: chỉ luật phụ thuộc màu chạy; bỏ trống thì theme đầu chạy đủ, theme sau chỉ luật màu', async () => {
+    expect(rules(await pool.render(request()))).toContain('C-COPY-02');
+    expect(rules(await pool.render(request({ colorOnly: true })))).not.toContain('C-COPY-02');
+    expect(rules(await pool.render(request({ theme: 'dark' })))).not.toContain('C-COPY-02');
+    expect(rules(await pool.render(request({ theme: 'dark', colorOnly: false })))).toContain('C-COPY-02');
+  }, 60_000);
+});

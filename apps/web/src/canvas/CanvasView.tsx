@@ -1,5 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CanvasSection } from '@studio/contract';
+import type { ChecksStore } from '../checks/checks-store.js';
+import type { ViolationStore } from '../checks/violation-store.js';
+import { ViolationOverlay, type ActiveViolation } from '../checks/ViolationOverlay.js';
 import type { CommentStore } from '../comments/comment-store.js';
 import { CommentOverlay, type CommentOverlayProps } from '../comments/CommentOverlay.js';
 import { vi } from '../i18n/vi.js';
@@ -22,7 +25,8 @@ import { PinchShield } from './shield.js';
 export interface CanvasHandle {
   fitAll: () => void;
   fitSelection: () => void;
-  fitFrame: (id: string) => void;
+  /** Bay tới frame; `minZoom` (nếu có) là zoom thấp nhất, ví dụ đủ lớn để frame thành iframe. */
+  fitFrame: (id: string, minZoom?: number) => void;
   zoomStep: (direction: 1 | -1) => void;
   zoomTo: (zoom: number) => void;
   /** Camera hiện tại (đọc từ store, không qua React). */
@@ -52,6 +56,10 @@ interface CanvasViewProps {
   mode: CanvasMode;
   inspect: InspectStore;
   comments: CommentStore;
+  checks: ChecksStore;
+  violations: ViolationStore;
+  /** Vi phạm đang mở ở panel Kiểm: phần tử của nó được tô viền. */
+  activeViolation: ActiveViolation | null;
   /** Phần của lớp ghim do trang quản (bộ lọc, thread đang mở, ô soạn); canvas thêm camera, frame và store. */
   commentLayer: Omit<CommentOverlayProps, 'camera' | 'frames' | 'comments'>;
   /** Bấm ở chế độ Góp ý trong iframe: node gần nhất có `data-node` và điểm bấm. */
@@ -104,7 +112,7 @@ const isTyping = (target: EventTarget | null) => {
 
 /** Canvas vô hạn: camera ở ngoài React, `world` ghi transform trong rAF, overlay theo toạ độ màn hình (docs/04 mục 3). */
 export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function CanvasView(props, handleRef) {
-  const { workspace, project, sections, frames, selectedId, appTheme, origin, imageVersions, snapshotTicks, liveVersions, flashes, minimapVisible, mode, inspect, comments, commentLayer, onAnchorHit, initialCamera, onSelect, onSettle, onEscape, children } = props;
+  const { workspace, project, sections, frames, selectedId, appTheme, origin, imageVersions, snapshotTicks, liveVersions, flashes, minimapVisible, mode, inspect, comments, checks, violations, activeViolation, commentLayer, onAnchorHit, initialCamera, onSelect, onSettle, onEscape, children } = props;
   const store = useMemo(() => new CameraStore({ x: 0, y: 0, z: 1 }), []);
   const element = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -185,9 +193,13 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
 
   const centre = useCallback(() => ({ x: latest.current.viewport.width / 2, y: latest.current.viewport.height / 2 }), []);
   const fitFrame = useCallback(
-    (id: string) => {
+    (id: string, minZoom = 0) => {
       const frame = latest.current.frames.find((candidate) => candidate.id === id);
-      if (frame) fly(fitBounds(frame, latest.current.viewport));
+      if (!frame) return;
+      const { viewport: size } = latest.current;
+      const fit = fitBounds(frame, size);
+      const z = Math.max(fit.z, minZoom);
+      fly(z === fit.z ? fit : { x: size.width / 2 - (frame.x + frame.width / 2) * z, y: size.height / 2 - (frame.y + frame.height / 2) * z, z });
     },
     [fly],
   );
@@ -351,7 +363,7 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
       onPointerLeave={() => setHoverId(null)}
     >
       <div className="canvas__world" ref={world}>
-        <FrameLayer workspace={workspace} project={project} frames={frames} modes={modes} level={level} imageVersions={imageVersions} snapshotTicks={snapshotTicks} liveVersions={liveVersions} appTheme={appTheme} origin={origin} mode={mode} inspect={inspect} comments={comments} onForward={onForward} onAnchorHit={onAnchorHit} />
+        <FrameLayer workspace={workspace} project={project} frames={frames} modes={modes} level={level} imageVersions={imageVersions} snapshotTicks={snapshotTicks} liveVersions={liveVersions} appTheme={appTheme} origin={origin} mode={mode} inspect={inspect} comments={comments} violations={violations} onForward={onForward} onAnchorHit={onAnchorHit} />
       </div>
       <OverlayLayer
         store={store}
@@ -362,9 +374,11 @@ export const CanvasView = forwardRef<CanvasHandle, CanvasViewProps>(function Can
         hoverId={hoverId}
         flashes={flashes}
         comments={comments}
+        checks={checks}
         onSelect={onSelect}
         onZoomTo={fitFrame}
       >
+        <ViolationOverlay camera={store} frames={frames} violations={violations} active={activeViolation} appTheme={appTheme} />
         {mode === 'inspect' && <InspectOverlay inspect={inspect} camera={store} frames={frames} />}
         <CommentOverlay camera={store} frames={frames} comments={comments} {...commentLayer} />
       </OverlayLayer>

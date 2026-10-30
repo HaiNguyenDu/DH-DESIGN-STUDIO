@@ -10,13 +10,16 @@ import { PROJECT, REF, WS, FakeRenderer, WsClient, boot, cleanup, http, makeHome
 
 const exec = promisify(execFile);
 
-/** Tiến trình Chromium của Playwright (đường dẫn chứa ms-playwright); không đụng Chrome của người dùng. */
-async function playwrightChromium(): Promise<Map<number, string>> {
-  const { stdout } = await exec('ps', ['-axo', 'pid=,command=']);
+/**
+ * Tiến trình Chromium của Playwright (đường dẫn chứa ms-playwright) do `owner` mở hoặc đã mồ côi (cha là launchd);
+ * không đụng Chrome của người dùng, cũng không tính Chromium của các file test khác đang chạy song song.
+ */
+async function playwrightChromium(owner = process.pid): Promise<Map<number, string>> {
+  const { stdout } = await exec('ps', ['-axo', 'pid=,ppid=,command=']);
   const found = new Map<number, string>();
   for (const line of stdout.split('\n')) {
-    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (match && /ms-playwright/.test(match[2] as string)) found.set(Number(match[1]), match[2] as string);
+    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    if (match && [owner, 1].includes(Number(match[2])) && /ms-playwright/.test(match[3] as string)) found.set(Number(match[1]), match[3] as string);
   }
   return found;
 }
@@ -108,7 +111,7 @@ describe('AC14: khởi động và tắt', () => {
       }
       expect(await portOpen(4317)).toBe(false);
       expect(await portOpen(4318)).toBe(false);
-      await waitUntil(async () => [...(await playwrightChromium()).keys()].every((pid) => before.has(pid)), { what: 'Chromium thoát' });
+      await waitUntil(async () => [...(await playwrightChromium(child.pid as number)).keys()].every((pid) => before.has(pid)), { what: 'Chromium thoát' });
     }, 90_000);
   });
 });

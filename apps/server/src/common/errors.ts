@@ -1,6 +1,6 @@
 import { BadRequestException, Catch, StandardSchemaValidationPipe, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import { WsException } from '@nestjs/websockets';
-import { StudioError, type StudioErrorCode } from '@studio/core';
+import { GateBlockedStudioError, StudioError, type StudioErrorCode } from '@studio/core';
 import type { FastifyReply } from 'fastify';
 
 const STATUS: Record<StudioErrorCode, number> = {
@@ -14,14 +14,19 @@ const STATUS: Record<StudioErrorCode, number> = {
   COMMENT_NOT_FOUND: 404,
   COMMENT_FORBIDDEN: 403,
   REASON_REQUIRED: 400,
+  SCREEN_NOT_FOUND: 404,
+  SCREEN_EXISTS: 409,
+  STATUS_FORBIDDEN: 403,
+  GATE_BLOCKED: 409,
 };
 
-/** Lỗi nghiệp vụ của core → `{ statusCode, code, message }` với mã HTTP tương ứng. */
+/** Lỗi nghiệp vụ của core → `{ statusCode, code, message }` với mã HTTP tương ứng; `GATE_BLOCKED` kèm `counts` theo theme và `blocking`. */
 @Catch(StudioError)
 export class StudioErrorFilter implements ExceptionFilter<StudioError> {
   catch(error: StudioError, host: ArgumentsHost): void {
     const statusCode = STATUS[error.code];
-    host.switchToHttp().getResponse<FastifyReply>().status(statusCode).send({ statusCode, code: error.code, message: error.message });
+    const detail = error instanceof GateBlockedStudioError ? { counts: error.counts, blocking: error.blocking } : {};
+    host.switchToHttp().getResponse<FastifyReply>().status(statusCode).send({ statusCode, code: error.code, message: error.message, ...detail });
   }
 }
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DeviceId, FrameId, IsoDateTime, NodeId, SchemaVersion, ScreenCode, Slug, uniqueBy } from './primitives.js';
+import { DeviceId, FrameId, IsoDateTime, NodeId, RuleId, SchemaVersion, ScreenCode, Slug, uniqueBy } from './primitives.js';
 
 export const ScreenStateSchema = z.strictObject({
   id: Slug,
@@ -8,13 +8,16 @@ export const ScreenStateSchema = z.strictObject({
 });
 
 export const WaiverSchema = z.strictObject({
-  rule: z.string().regex(/^C-[A-Z]+-\d{2}$/, 'Mã luật dạng C-TOK-04'),
+  rule: RuleId,
   frame: FrameId,
   node: NodeId,
   reason: z.string().min(1),
   by: z.string().min(1),
   at: IsoDateTime,
 });
+
+export const ScreenStatusSchema = z.enum(['draft', 'in-review', 'changes-requested', 'approved']);
+export type ScreenStatus = z.infer<typeof ScreenStatusSchema>;
 
 export const ScreenSchema = z.strictObject({
   schemaVersion: SchemaVersion,
@@ -24,7 +27,7 @@ export const ScreenSchema = z.strictObject({
   device: DeviceId,
   purpose: z.string().min(1).optional(),
   primaryAction: z.string().min(1).optional(),
-  status: z.enum(['draft', 'in-review', 'changes-requested', 'approved']),
+  status: ScreenStatusSchema,
   owner: z.string().min(1).optional(),
   order: z.number().int().nonnegative().optional(),
   states: uniqueBy(ScreenStateSchema, (state) => state.id, 'states[].id'),

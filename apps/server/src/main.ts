@@ -6,7 +6,7 @@ import type { LogLevel } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { WsAdapter } from '@nestjs/platform-ws';
-import { createStudioCore, resolveStudioHome, type StudioCore, type StudioCoreOptions } from '@studio/core';
+import { createStudioCore, removeServerInfo, resolveStudioHome, writeServerInfo, type StudioCore, type StudioCoreOptions } from '@studio/core';
 import { AppModule } from './app.module.js';
 import { StudioErrorFilter } from './common/errors.js';
 import { createRequestGuard } from './common/security.js';
@@ -35,19 +35,22 @@ export interface RunningServer {
   frameApp: NestFastifyApplication;
   port: number;
   framePort: number;
-  /** Tắt theo thứ tự frameApp, app, lõi (đóng Chromium). Gọi nhiều lần vẫn an toàn. */
+  /** Tắt theo thứ tự xoá server.json, frameApp, app, lõi (đóng Chromium). Gọi nhiều lần vẫn an toàn. */
   stop(): Promise<void>;
 }
 
 const portOf = (app: NestFastifyApplication) => (app.getHttpServer().address() as AddressInfo).port;
 
-/** Tạo lõi ngoài Nest, rồi hai app Nest (4317 và 4318) dùng chung lõi qua `useValue`, cả hai nghe trên 127.0.0.1. */
+/** Tạo lõi ngoài Nest, rồi hai app Nest (4317 và 4318) dùng chung lõi qua `useValue`, cả hai nghe trên 127.0.0.1. Khi đã nghe thì ghi `server.json`, tắt thì xoá. */
 export async function startServer(options: StartOptions = {}): Promise<RunningServer> {
-  const core = await createStudioCore({ home: options.home ?? resolveStudioHome(), ...options.core });
+  const home = options.home ?? resolveStudioHome();
+  const core = await createStudioCore({ home, ...options.core });
   let app: NestFastifyApplication | undefined;
   let frameApp: NestFastifyApplication | undefined;
 
+  let infoWritten = false;
   const stop = async () => {
+    if (infoWritten) await removeServerInfo(home).catch(() => undefined);
     await frameApp?.close();
     await app?.close();
     await core.stop();
@@ -71,6 +74,9 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     appPort.port = portOf(app);
     await frameApp.listen(framePort.port, HOST);
     framePort.port = portOf(frameApp);
+    // Ghi sau cùng, khi cả hai cổng đã nghe: CLI thấy file là gọi REST được ngay.
+    await writeServerInfo(home, { pid: process.pid, port: appPort.port, framePort: framePort.port, startedAt: new Date().toISOString() });
+    infoWritten = true;
     return { core, app, frameApp, port: appPort.port, framePort: framePort.port, stop: once(stop) };
   } catch (error) {
     await stop().catch(() => undefined);

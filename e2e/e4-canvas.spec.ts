@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PROJECT, WS } from './support/env.js';
 import { canvasCenter, canvasOf, frameCenter, frameSlot, gotoFrame, openCanvas, pixelDiffRatio, rectOf, settle, worldTransform, zoomPercent } from './support/canvas.js';
 import { FRAME_PORT } from './support/env.js';
+import { quietServer } from './support/checks.js';
 import { liveFrame } from './support/live.js';
 import { cli, ensureWorkspace, projectDir, request, seedSample, waitFor, waitForSnapshots } from './support/studio.js';
 
@@ -13,10 +14,13 @@ test.describe.configure({ mode: 'serial' });
 const FIXED_NOW = new Date('2026-10-29T12:00:00+07:00');
 
 test.beforeAll(async () => {
+  test.setTimeout(120_000);
   await ensureWorkspace(WS, 'StarNest');
   await seedSample(WS, PROJECT).catch(() => undefined);
   await waitForSnapshots(WS, PROJECT);
   await waitForSnapshots(WS, PROJECT, 'dark');
+  // Server còn kiểm nền project vừa nạp (mọi frame × 2 theme): đợi rảnh để các test nhạy thời gian (nhất là WebKit) không chạy giữa lúc đó.
+  await quietServer(3000, 45_000);
 });
 
 test.beforeEach(async ({ page }) => {
@@ -216,7 +220,8 @@ test.describe('E4-S3: nhãn, chọn, Layer', () => {
     expect(fullSize).toBe('12px');
 
     await gotoFrame(page, 'S07', 0.1);
-    await expect(label).toHaveText('S07');
+    // Chấm lỗi Chặn (nếu có) nằm cạnh tên, nên chỉ xét phần mã và tên.
+    await expect(label.locator('.mono, .fnode__name')).toHaveText('S07');
     expect(await size()).toBe(fullSize);
 
     await gotoFrame(page, 'S07', 0.04);
@@ -374,7 +379,8 @@ test.describe('E4-S4: ⌘K, minimap, deep link', () => {
   test('US-15: deep link: URL giữ frame chọn và camera; mở lại đúng chỗ; pan thì URL cập nhật không thêm lịch sử', async ({ page }) => {
     await gotoFrame(page, 'S07', 0.5, 'frame=S07');
     await expect(page.getByRole('heading', { name: 'S07 · Làm bài thi' })).toBeVisible();
-    expect(await zoomPercent(page)).toBe(50);
+    // Camera từ URL chỉ được đặt khi đã đo được viewport, có lúc (WebKit, máy bận) muộn hơn lúc tiêu đề hiện.
+    await expect.poll(() => zoomPercent(page)).toBe(50);
     const historyLength = await page.evaluate(() => history.length);
     const centre = await canvasCenter(page);
     await page.mouse.move(centre.x, centre.y);
@@ -848,10 +854,10 @@ test.describe('trạng thái canvas khớp mockup', () => {
   });
 
   test('canvas rỗng (project mới) và đang tải', async ({ page }) => {
-    // Project rỗng do e3-home tạo; tự tạo lại nếu file này chạy riêng.
-    await cli(['project', 'create', `${WS}/so-tay-giao-thong`, '--name', 'Sổ tay giao thông']).catch(() => undefined);
-    await waitFor(async () => (await request('GET', `/api/projects/${WS}/so-tay-giao-thong/canvas`)).status === 200);
-    await page.goto(`/${WS}/so-tay-giao-thong`);
+    // Project rỗng riêng của test này (2 theme mặc định), để ảnh chuẩn không phụ thuộc project e3-home tạo.
+    await cli(['project', 'create', `${WS}/canvas-rong`, '--name', 'Sổ tay giao thông']).catch(() => undefined);
+    await waitFor(async () => (await request('GET', `/api/projects/${WS}/canvas-rong/canvas`)).status === 200);
+    await page.goto(`/${WS}/canvas-rong`);
     await expect(page.getByRole('heading', { name: 'Project chưa có màn nào' })).toBeVisible();
     await expect(page).toHaveScreenshot('e4-canvas-empty.png');
     let release: () => void = () => undefined;

@@ -4,11 +4,12 @@ import { vi } from '../i18n/vi.js';
 import { Icon } from '../shell/Icon.js';
 import type { FrameInfo } from './frame-info.js';
 
-export type RightTab = 'inspect' | 'comment' | 'info';
+export type RightTab = 'inspect' | 'comment' | 'check' | 'info';
 
 const TABS: ReadonlyArray<{ id: RightTab; label: string }> = [
   { id: 'inspect', label: vi.canvas.inspectTab },
   { id: 'comment', label: vi.canvas.commentTab },
+  { id: 'check', label: vi.canvas.checkTab },
   { id: 'info', label: vi.canvas.infoTab },
 ];
 
@@ -20,14 +21,20 @@ interface InfoPanelProps {
   /** Nội dung tab Góp ý và số góp ý mở (hiện cạnh tên tab khi > 0). */
   comment: ReactNode;
   openComments: number;
+  /** Nội dung tab Kiểm và số lỗi Chặn chưa miễn trừ (hiện cạnh tên tab khi > 0). */
+  check: ReactNode;
+  blocking: number;
+  /** Control Trạng thái của màn đang chọn (không có khi không chọn màn) và thông báo dưới nó. */
+  statusControl: ReactNode;
+  statusNotice: ReactNode;
   frame: FrameInfo | null;
   sectionName: string | undefined;
   errors: readonly FileError[];
   hidden: boolean;
 }
 
-/** Panel phải 304: tab Inspect, Góp ý và Thông tin; tab Kiểm thêm ở mốc sau. */
-export function InfoPanel({ tab, onTab, inspect, comment, openComments, frame, sectionName, errors, hidden }: InfoPanelProps) {
+/** Panel phải 304: tab Inspect, Góp ý, Kiểm và Thông tin. */
+export function InfoPanel({ tab, onTab, inspect, comment, openComments, check, blocking, statusControl, statusNotice, frame, sectionName, errors, hidden }: InfoPanelProps) {
   return (
     <aside className="panel panel--right" aria-label={vi.canvas.rightPanel} aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="tabs">
@@ -36,6 +43,7 @@ export function InfoPanel({ tab, onTab, inspect, comment, openComments, frame, s
             <button key={item.id} className="seg__item" role="tab" aria-selected={item.id === tab} type="button" id={`tb-${item.id}`} aria-controls={`tp-${item.id}`} onClick={() => onTab(item.id)}>
               {item.label}
               {item.id === 'comment' && openComments > 0 && <span className="seg__count" aria-label={vi.comments.openCount(openComments)}>{openComments}</span>}
+              {item.id === 'check' && blocking > 0 && <span className="seg__count" aria-label={vi.checks.tabCount(blocking)} data-testid="check-tab-count">{blocking}</span>}
               {item.id === 'info' && errors.length > 0 && <span className="warn-chip" aria-label={vi.canvas.schemaWarn}><Icon name="warn" size={12} /></span>}
             </button>
           ))}
@@ -45,6 +53,7 @@ export function InfoPanel({ tab, onTab, inspect, comment, openComments, frame, s
       <div className="panel__body">
         {tab === 'inspect' && <div className="tabpanel" role="tabpanel" id="tp-inspect" aria-labelledby="tb-inspect">{inspect}</div>}
         {tab === 'comment' && <div className="tabpanel" role="tabpanel" id="tp-comment" aria-labelledby="tb-comment">{comment}</div>}
+        {tab === 'check' && <div className="tabpanel tabpanel--check" role="tabpanel" id="tp-check" aria-labelledby="tb-check">{check}</div>}
         <div className="tabpanel" role="tabpanel" id="tp-info" aria-labelledby="tb-info" hidden={tab !== 'info'}>
           {errors.length > 0 && (
             <div className="issue" role="alert">
@@ -62,6 +71,8 @@ export function InfoPanel({ tab, onTab, inspect, comment, openComments, frame, s
           {frame ? (
             <>
               <div className="infohead"><h2 className="text-subhead">{frame.kind === 'screen' ? `${frame.code} · ${frame.title}` : frame.title}</h2></div>
+              {statusControl && <dl className="info"><dt>{vi.status.label}</dt><dd>{statusControl}</dd></dl>}
+              {statusNotice}
               <dl className="info">
                 {sectionName && (<><dt>{vi.canvas.info.section}</dt><dd>{sectionName}</dd></>)}
                 <dt>{vi.canvas.info.size}</dt>

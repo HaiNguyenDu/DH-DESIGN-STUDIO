@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "code": "S01",
+  "name": "Màn mẫu",
+  "section": "sample",
+  "device": "android-medium",
+  "status": "draft",
+  "states": [
+    {
+      "id": "het-gio",
+      "name": "Hết giờ",
+      "file": "het-gio.html"
+    }
+  ],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

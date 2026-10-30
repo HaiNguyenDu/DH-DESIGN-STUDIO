@@ -1,0 +1,30 @@
+/* Component dùng chung (tiền tố c-) và class chữ t-*. Mọi giá trị đi qua var(--…). */
+.t-title-lg { font-family: var(--type-title-lg-font-family); font-size: var(--type-title-lg-font-size); font-weight: var(--type-title-lg-font-weight); letter-spacing: var(--type-title-lg-letter-spacing); line-height: var(--type-title-lg-line-height); }
+.t-title-sm { font-family: var(--type-title-sm-font-family); font-size: var(--type-title-sm-font-size); font-weight: var(--type-title-sm-font-weight); letter-spacing: var(--type-title-sm-letter-spacing); line-height: var(--type-title-sm-line-height); }
+.t-body { font-family: var(--type-body-font-family); font-size: var(--type-body-font-size); font-weight: var(--type-body-font-weight); letter-spacing: var(--type-body-letter-spacing); line-height: var(--type-body-line-height); }
+.t-caption { font-family: var(--type-caption-font-family); font-size: var(--type-caption-font-size); font-weight: var(--type-caption-font-weight); letter-spacing: var(--type-caption-letter-spacing); line-height: var(--type-caption-line-height); }
+.t-label-mono { font-family: var(--type-label-mono-font-family); font-size: var(--type-label-mono-font-size); font-weight: var(--type-label-mono-font-weight); letter-spacing: var(--type-label-mono-letter-spacing); line-height: var(--type-label-mono-line-height); }
+
+.c-top-bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-8) var(--space-16); height: 56px; flex: none; background-color: var(--color-bg-canvas); }
+.c-text-button { display: flex; align-items: center; height: 48px; padding: 0 var(--space-8); color: var(--color-accent-text); }
+.c-page { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-8) var(--space-20) var(--space-20); }
+.c-bottom-actions { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-12) var(--space-20) var(--space-16); flex: none; background-color: var(--color-bg-canvas); }
+
+.c-button { display: flex; align-items: center; justify-content: center; align-self: stretch; height: 56px; padding: 0 var(--space-20); border-radius: var(--radius-md); }
+.c-button--primary { background-color: var(--color-accent-default); color: var(--color-text-on-accent); }
+.c-button--ghost { border: 1px solid var(--color-border-strong); color: var(--color-text-primary); }
+
+.c-card { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-16); border-radius: var(--radius-md); background-color: var(--color-bg-surface); box-shadow: var(--shadow-card); }
+.c-card--accent { background-color: var(--color-accent-soft); box-shadow: none; }
+.c-list-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-16); border-radius: var(--radius-md); background-color: var(--color-bg-surface); }
+.c-option { display: flex; flex-direction: row; align-items: center; gap: var(--space-12); padding: var(--space-16); border-radius: var(--radius-md); border: 1px solid var(--color-border-default); background-color: var(--color-bg-surface); text-align: left; }
+.c-option--correct { border-color: var(--color-success-fill); background-color: var(--color-success-subtle); }
+.c-option--wrong { border-color: var(--color-error-fill); background-color: var(--color-error-subtle); }
+.c-option-key { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius-full); background-color: var(--color-bg-subtle); }
+.c-banner { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-12) var(--space-16); border-radius: var(--radius-md); }
+.c-banner--success { background-color: var(--color-success-subtle); color: var(--color-success-text); }
+.c-banner--error { background-color: var(--color-error-subtle); color: var(--color-error-text); }
+.c-progress { display: flex; height: 8px; border-radius: var(--radius-full); background-color: var(--color-bg-subtle); overflow: hidden; }
+.c-progress-fill { height: 8px; background-color: var(--color-accent-default); }
+.c-muted { color: var(--color-text-secondary); }
+.c-accent { color: var(--color-accent-text); }

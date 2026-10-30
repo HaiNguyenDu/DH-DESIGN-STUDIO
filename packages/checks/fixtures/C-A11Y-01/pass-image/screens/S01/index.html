@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S01 · Mẫu</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+  <style>
+.sample-hero { position: relative; height: 160px; border-radius: var(--radius-md); overflow: hidden; background-color: var(--color-neutral-900); }
+.sample-hero-image { position: absolute; top: 0; left: 0; width: 372px; height: 160px; object-fit: cover; }
+.sample-hero-title { position: relative; margin: 0; padding: var(--space-16); color: var(--color-neutral-0); }
+  </style>
+</head>
+<body>
+  <main class="frame" data-node="S01" data-role="Frame">
+    <div class="c-status-bar" data-node="S01.statusBar" data-role="System/StatusBar"></div>
+    <section class="scroll" data-node="S01.body">
+      <div class="c-page" data-node="S01.content">
+        <section class="sample-hero" data-node="S01.hero">
+          <img class="sample-hero-image" src="../../assets/images/cover/toi.png" alt="" data-node="S01.heroImage">
+          <h2 class="t-title-lg sample-hero-title" data-node="S01.heroTitle">Ôn thi lái xe</h2>
+        </section>
+      </div>
+    </section>
+    <footer class="c-bottom-actions" data-node="S01.actions">
+      <button class="c-button c-button--primary t-title-sm" data-node="S01.next" data-role="Button/Primary" data-nav="S02">Tiếp tục</button>
+    </footer>
+    <div class="c-gesture-bar" data-node="S01.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

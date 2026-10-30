@@ -4,6 +4,7 @@ import { vi } from '../i18n/vi.js';
 import { Icon } from '../shell/Icon.js';
 import type { FrameInfo } from './frame-info.js';
 import { buildLayerTree, screensWithErrors } from './layer-tree.js';
+import { StatusMark } from './StatusControl.js';
 
 interface LayerPanelProps {
   pages: Array<Pick<CanvasPage, 'id'>>;
@@ -102,6 +103,7 @@ export const LayerPanel = forwardRef<HTMLElement, LayerPanelProps>(function Laye
                     >
                       {frame.kind === 'state' ? <Icon name="dashed" /> : <span className="tree-row__code mono">{frame.code}</span>}
                       <span className="tree-row__name">{frame.title}</span>
+                      {frame.kind === 'screen' && frame.status && <StatusMark status={frame.status} />}
                       {frame.kind === 'screen' && broken.has(frame.id) && (
                         <span className="warn-chip" aria-label={vi.canvas.schemaWarn}><Icon name="warn" size={12} /></span>
                       )}

@@ -3,7 +3,7 @@ import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createWorkspace, projectDir } from '@studio/core';
-import type { FrameNodes } from '@studio/contract';
+import type { CheckFinding, FrameNodes } from '@studio/contract';
 import type { FrameRenderer, RenderOutput, RenderRequest } from '@studio/renderer';
 import { WebSocket } from 'ws';
 import { startServer, type RunningServer, type StartOptions } from '../src/main.js';
@@ -49,6 +49,8 @@ export class FakeRenderer implements FrameRenderer {
   delayMs: number;
   /** Bản đồ node trả về cho mọi frame; mặc định chỉ có node gốc của màn. */
   nodes: FrameNodes['nodes'] | undefined;
+  /** Vi phạm trả về cho từng request; mặc định không có. Test đổi hàm này để mô phỏng luật bắt lỗi. */
+  findings: (request: RenderRequest) => Omit<CheckFinding, 'theme'>[] = () => [];
 
   constructor({ concurrency = 1, delayMs = 0 } = {}) {
     this.concurrency = concurrency;
@@ -61,8 +63,12 @@ export class FakeRenderer implements FrameRenderer {
   async render(request: RenderRequest): Promise<RenderOutput> {
     this.calls.push(request);
     if (this.delayMs) await sleep(this.delayMs);
+    const findings = this.findings(request).map((finding) => ({ ...finding, theme: request.theme }));
+    const counts = { block: 0, should: 0, hint: 0 };
+    for (const finding of findings) counts[finding.severity] += 1;
     return {
       images: { '2x': PNG_1X1, '1x': PNG_1X1, '0.25x': PNG_1X1 },
+      ...(request.png1x && { png1x: PNG_1X1 }),
       nodes: {
         schemaVersion: 1,
         frame: request.frame,
@@ -76,8 +82,8 @@ export class FakeRenderer implements FrameRenderer {
         version: request.version,
         theme: request.theme,
         ranAt: new Date().toISOString(),
-        findings: [],
-        counts: { block: 0, should: 0, hint: 0 },
+        findings,
+        counts,
       },
     };
   }

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "frame": "S02",
+  "version": "000000000001",
+  "theme": "light",
+  "nodes": {
+    "S02.title": {
+      "rect": {
+        "x": 20,
+        "y": 56.08,
+        "width": 372,
+        "height": 32
+      },
+      "text": "Màn tiếp theo"
+    }
+  }
+}

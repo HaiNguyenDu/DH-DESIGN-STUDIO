@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PROJECT, WS } from './support/env.js';
 import { canvasCenter, frameSlot, gotoFrame, rectOf, settle, zoomPercent } from './support/canvas.js';
+import { quietServer } from './support/checks.js';
 import { centreOf, clickNode, cssRect, focusInFrame, hoverNode, liveFrame, nodeIn, openLive, openLiveOn, setMode } from './support/live.js';
 import { ensureWorkspace, seedSample, waitForSnapshots } from './support/studio.js';
 
@@ -13,6 +14,8 @@ test.beforeAll(async () => {
   await seedSample(WS, PROJECT).catch(() => undefined);
   await waitForSnapshots(WS, PROJECT);
   await waitForSnapshots(WS, PROJECT, 'dark');
+  // Server còn kiểm nền project vừa nạp (mọi frame × 2 theme): đợi rảnh để các test nhạy thời gian (nhất là WebKit) không chạy giữa lúc đó.
+  await quietServer(3000, 45_000);
 });
 
 test.beforeEach(async ({ page }) => {
@@ -172,6 +175,8 @@ test.describe('US-20: viền hover và chọn theo toạ độ màn hình', () =
       requestAnimationFrame(tick);
     });
     for (let step = 0; step < 12; step += 1) await page.mouse.wheel(18, 12);
+    // WebKit có lúc dồn cả loạt wheel trước khi chạy rAF: đo tiếp cho tới khi đủ khung (camera vẫn còn trôi theo loạt wheel đó).
+    await page.waitForFunction(() => (window as unknown as { __follow: { frames: number } }).__follow.frames > 5);
     const result = await page.evaluate(() => {
       const state = (window as unknown as { __follow: { worst: number; frames: number; running: boolean } }).__follow;
       state.running = false;
@@ -213,9 +218,9 @@ test.describe('US-20: chọn phần tử bằng chuột và phím mũi tên', ()
 test.describe('US-21: panel Inspect', () => {
   const tab = (page: Page) => page.getByRole('tab', { name: 'Inspect' });
 
-  test('chưa chọn gì thì hiện trạng thái rỗng; tab Inspect nằm cạnh Góp ý và Thông tin', async ({ page }) => {
+  test('chưa chọn gì thì hiện trạng thái rỗng; tab Inspect nằm cạnh Góp ý, Kiểm và Thông tin', async ({ page }) => {
     await inspectOn(page);
-    await expect(page.getByRole('tablist', { name: 'Panel phải' }).getByRole('tab')).toHaveText([/Inspect/, /Góp ý/, /Thông tin/]);
+    await expect(page.getByRole('tablist', { name: 'Panel phải' }).getByRole('tab')).toHaveText([/Inspect/, /Góp ý/, /Kiểm/, /Thông tin/]);
     await tab(page).click();
     await expect(page.getByText('Bấm một phần tử trong frame để xem thuộc tính')).toBeVisible();
     await expect(panel(page)).toHaveCount(0);

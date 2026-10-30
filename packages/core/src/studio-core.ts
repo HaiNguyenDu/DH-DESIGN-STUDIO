@@ -1,7 +1,6 @@
 import { access, mkdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import {
-  CommentSchema,
   FrameChecksSchema,
   FrameNodesSchema,
   ProjectSchema,
@@ -13,33 +12,46 @@ import {
   type CommentsResponse,
   type CreateCommentBody,
   type CreateProjectBody,
+  type AddWaiverBody,
+  type FrameChecks,
   type FrameChecksResponse,
   type FrameNodes,
   type PatchCommentBody,
   type PatchProjectBody,
   type Project,
+  type ProjectChecksResponse,
   type ProjectSummary,
   type RenderErrorRecord,
+  type Screen,
+  type ScreenStatus,
   type ServerEvent,
+  type SnapResponse,
   type SnapshotLevelName,
   type ViewportVisible,
+  type WaivedFinding,
+  type WaivedFrameChecks,
   type Workspace,
   type WorkspaceSummary,
 } from '@studio/contract';
-import { ChromiumPool, RenderError, type ChromiumPoolOptions, type FrameRenderer } from '@studio/renderer';
+import { ChromiumPool, RenderError, type ChromiumPoolOptions, type FrameRenderer, type RenderOutput } from '@studio/renderer';
 import { writeFileAtomic, writeJsonAtomic } from './atomic-write.js';
 import { layoutCanvas } from './canvas-layout.js';
-import { applyStatusChange, commentRel, computePins, humanActor, isCommentRel, newMessage, type Actor } from './comment-rules.js';
-import { StudioError } from './errors.js';
+import { frameInputsKey, hashProjectInputs } from './check-inputs.js';
+import { addCommentFileMessage, createCommentFile, setCommentFileStatus } from './comment-writer.js';
+import { commentRel, computePins, humanActor, isCommentRel, type Actor } from './comment-rules.js';
+import { GateBlockedStudioError, StudioError } from './errors.js';
 import { computeFrameVersion, frameIdForFile, listFrames, type FrameRecord } from './frames.js';
+import { findWaiver, gateReview, rootNodeOf, type ChecksOutcome } from './gate.js';
 import { projectDir, workspaceDir, workspacesDir } from './home.js';
 import { JobScheduler } from './job-scheduler.js';
 import { ProjectState } from './project-state.js';
 import { createProject } from './project.js';
+import { addWaiverToScreen, readScreenFile, screenRel, updateScreenFile, writeScreenStatus } from './screen-files.js';
+import { appendStatusLog } from './status-log.js';
 import { DEVICES } from './templates/base-css.js';
 import { startWatcher, type StudioWatcher, type WatchEvent } from './watcher.js';
-import { newUlid } from './ulid.js';
 import { createWorkspace } from './workspace.js';
+import { fileQueue } from './write-queue.js';
 
 type Theme = 'light' | 'dark';
 
@@ -54,10 +66,21 @@ export interface StudioCoreOptions {
 
 export type StudioEventListener = (event: ServerEvent) => void;
 
-type RenderResult = { version: string; status: 'ok'; counts: CheckCounts } | { version: string | null; status: 'error'; error: RenderErrorRecord };
+/** Vi phạm rút gọn giữ trong bộ nhớ để đếm lỗi Chặn chưa miễn trừ mà không đọc lại file. `node` đã thay bằng node gốc khi vi phạm không có node. */
+interface BriefFinding {
+  rule: string;
+  severity: WaivedFinding['severity'];
+  node: string;
+}
+
+/** `inputs` là khoá đầu vào của luật ngoài phiên bản frame (`check-inputs.ts`); kết quả chỉ còn hiệu lực khi cả hai khớp frame hiện tại. */
+type RenderResult =
+  | { version: string; inputs: string; status: 'ok'; counts: CheckCounts; findings: BriefFinding[] }
+  | { version: string | null; inputs: string | null; status: 'error'; error: RenderErrorRecord };
 
 interface FrameRuntime {
   version: string | null;
+  inputs: string | null;
   results: Map<Theme, RenderResult>;
 }
 
@@ -65,6 +88,8 @@ interface ProjectRuntime {
   state: ProjectState;
   announced: boolean;
   errorSignature: string;
+  /** Băm đầu vào dùng chung cả project lần tính gần nhất. */
+  inputs: string;
   frames: Map<string, FrameRuntime>;
 }
 
@@ -78,6 +103,7 @@ interface RenderJob {
   ref: string;
   frameId: string;
   version: string;
+  inputs: string;
   theme: Theme;
   /** Vẽ lại dù đã có kết quả cho phiên bản này (sửa `system/` hay `tokens/`). */
   force: boolean;
@@ -85,6 +111,8 @@ interface RenderJob {
   warmup: boolean;
   /** Báo sự kiện kể cả khi lấy từ kết quả đã lưu. */
   announce: boolean;
+  /** Việc chụp cho CLI: luôn vẽ lại kèm PNG 1x, và đưa kết quả vẽ cho bên chờ. */
+  capture?: (output: RenderOutput) => void;
 }
 
 interface Viewport {
@@ -94,6 +122,7 @@ interface Viewport {
 
 const BUSY_NOTIFY_MS = 200;
 const DEFAULT_DEBOUNCE_MS = 120;
+const MAX_CHECK_ATTEMPTS = 5;
 const SNAPSHOT_LEVEL: SnapshotLevelName = '2x';
 const SNAPSHOT_LEVELS: SnapshotLevelName[] = ['2x', '1x', '0.25x'];
 
@@ -102,11 +131,6 @@ export const snapshotPath = (dir: string, frame: string, version: string, theme:
   join(dir, '.studio', 'snapshots', frame, version, `${theme}@${level}.${level === SNAPSHOT_LEVEL ? 'png' : 'webp'}`);
 export const nodesPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'nodes', frame, version, `${theme}.json`);
 export const checksPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'checks', frame, version, `${theme}.json`);
-
-const existing = (comment: Comment | undefined, id: string): Comment => {
-  if (!comment) throw new StudioError('COMMENT_NOT_FOUND', `Không có comment "${id}" trong project`);
-  return comment;
-};
 
 const errorRecord = (error: unknown, fallbackFile: string): RenderErrorRecord =>
   error instanceof RenderError
@@ -126,7 +150,7 @@ export class StudioCore {
   readonly #pending = new Map<string, Pending>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
   readonly #chains = new Map<string, Promise<void>>();
-  readonly #commentChains = new Map<string, Promise<unknown>>();
+  readonly #waiters = new Map<string, Set<() => void>>();
   readonly #inflight = new Set<Promise<unknown>>();
   readonly #listeners = new Set<StudioEventListener>();
   readonly #viewports = new Map<object, Viewport>();
@@ -137,6 +161,7 @@ export class StudioCore {
   #stopped = false;
   #busyTimer: NodeJS.Timeout | undefined;
   #lastBusy = 0;
+  #captureSeq = 0;
 
   constructor(options: StudioCoreOptions) {
     this.home = options.home;
@@ -176,8 +201,10 @@ export class StudioCore {
     this.#timers.clear();
     clearTimeout(this.#busyTimer);
     await this.#watcher?.close();
-    await Promise.all([...this.#inflight, ...this.#chains.values(), ...this.#commentChains.values()]);
+    await Promise.all([...this.#inflight, ...this.#chains.values()]);
+    await fileQueue.idle();
     await this.#scheduler.stop();
+    for (const key of [...this.#waiters.keys()]) this.#settle(key);
     await this.#renderer.close();
     this.#listeners.clear();
     this.#viewports.clear();
@@ -258,6 +285,7 @@ export class StudioCore {
     const theme = this.#validTheme(runtime, requestedTheme);
     const frames = listFrames(runtime.state);
     const byId = new Map(frames.map((frame) => [frame.id, frame]));
+    const statusOf = new Map(runtime.state.screens().map((screen) => [screen.code, screen.status]));
     const pages = layoutCanvas(project, frames).map((page) => ({
       id: page.id,
       name: page.name,
@@ -277,6 +305,7 @@ export class StudioCore {
           y: placement.y,
           width: placement.width,
           height: placement.height,
+          ...(frame.screen && statusOf.has(frame.screen) && { status: statusOf.get(frame.screen) }),
           error: result?.status === 'error' ? result.error : null,
         };
       }),
@@ -284,17 +313,72 @@ export class StudioCore {
     return { project: runtime.state.ref, name: project.name, theme, themes: [...project.themes], pages, errors: runtime.state.errors() };
   }
 
+  /** Kết quả kiểm của phiên bản hiện tại ở một theme. `waived` và `counts` tính lúc đọc từ miễn trừ hiện có trong `screen.json`. */
   async getFrameChecks(workspace: string, slug: string, frameId: string, theme?: Theme): Promise<FrameChecksResponse> {
     const runtime = this.#requireProject(workspace, slug);
     const chosen = this.#validTheme(runtime, theme);
+    if (!runtime.frames.has(frameId)) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frameId}" trong project`);
+    const outcome = await this.#readChecks(runtime, frameId, chosen);
+    const frame = runtime.frames.get(frameId) as FrameRuntime;
+    if (outcome.status === 'pending') return { frame: frameId, version: frame.version, theme: chosen, status: 'pending' };
+    if (outcome.status === 'error') return { frame: frameId, version: outcome.version, theme: chosen, status: 'error', error: outcome.error };
+    return { frame: frameId, version: outcome.checks.version, theme: chosen, status: 'ready', checks: this.#withWaivers(runtime, frameId, outcome.checks) };
+  }
+
+  /** Kiểm của mọi frame ở mọi theme: trạng thái từng theme và số lỗi chưa miễn trừ (theo theme và gộp). */
+  async getProjectChecks(workspace: string, slug: string): Promise<ProjectChecksResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const themes = [...(runtime.state.project as Project).themes];
+    const frames: ProjectChecksResponse['frames'] = {};
+    for (const frame of listFrames(runtime.state)) {
+      const total: CheckCounts = { block: 0, should: 0, hint: 0 };
+      const byTheme: ProjectChecksResponse['frames'][string]['themes'] = {};
+      for (const theme of themes) {
+        const response = await this.getFrameChecks(workspace, slug, frame.id, theme);
+        const counts = response.checks?.counts ?? { block: 0, should: 0, hint: 0 };
+        for (const level of Object.keys(total) as (keyof CheckCounts)[]) total[level] += counts[level];
+        byTheme[theme] = {
+          version: response.version,
+          status: response.status,
+          counts,
+          ...(response.checks && { ranAt: response.checks.ranAt, findings: response.checks.findings }),
+          ...(response.error && { error: response.error }),
+        };
+      }
+      frames[frame.id] = { version: runtime.frames.get(frame.id)?.version ?? null, themes: byTheme, counts: total };
+    }
+    return { project: runtime.state.ref, themes, frames };
+  }
+
+  /** Kết quả đã lưu của phiên bản hiện tại, hoặc `pending` khi chưa có, đã cũ hay không đọc được. */
+  async #readChecks(runtime: ProjectRuntime, frameId: string, theme: Theme): Promise<{ status: 'pending' } | { status: 'error'; version: string | null; error: RenderErrorRecord } | { status: 'ready'; checks: FrameChecks }> {
     const frame = runtime.frames.get(frameId);
-    if (!frame) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frameId}" trong project`);
-    const result = frame.results.get(chosen);
-    if (!result || result.version !== frame.version) return { frame: frameId, version: frame.version, theme: chosen, status: 'pending' };
-    if (result.status === 'error') return { frame: frameId, version: result.version, theme: chosen, status: 'error', error: result.error };
-    const parsed = FrameChecksSchema.safeParse(JSON.parse(await readFile(checksPath(runtime.state.dir, frameId, result.version, chosen), 'utf8')));
-    if (!parsed.success) return { frame: frameId, version: result.version, theme: chosen, status: 'pending' };
-    return { frame: frameId, version: result.version, theme: chosen, status: 'ready', checks: parsed.data };
+    const result = frame?.results.get(theme);
+    if (!frame || !result || result.version !== frame.version || result.inputs !== frame.inputs) return { status: 'pending' };
+    if (result.status === 'error') return { status: 'error', version: result.version, error: result.error };
+    try {
+      const parsed = FrameChecksSchema.safeParse(JSON.parse(await readFile(checksPath(runtime.state.dir, frameId, result.version, theme), 'utf8')));
+      return parsed.success && parsed.data.inputs === frame.inputs ? { status: 'ready', checks: parsed.data } : { status: 'pending' };
+    } catch {
+      return { status: 'pending' };
+    }
+  }
+
+  #waiversOf(runtime: ProjectRuntime, frameId: string): Screen['waivers'] {
+    const code = frameId.startsWith('DS-') ? undefined : frameId.split('@')[0];
+    return (code && runtime.state.file<Screen>(screenRel(code))?.waivers) || [];
+  }
+
+  /** Gắn `waived` vào từng vi phạm và đếm lại không tính vi phạm đã miễn trừ. */
+  #withWaivers(runtime: ProjectRuntime, frameId: string, checks: FrameChecks): WaivedFrameChecks {
+    const waivers = this.#waiversOf(runtime, frameId);
+    const counts: CheckCounts = { block: 0, should: 0, hint: 0 };
+    const findings = checks.findings.map((finding): WaivedFinding => {
+      const waiver = findWaiver(waivers, frameId, finding);
+      if (!waiver) counts[finding.severity] += 1;
+      return { ...finding, waived: waiver !== undefined, ...(waiver && { waiver }) };
+    });
+    return { ...checks, findings, counts };
   }
 
   /** Đường dẫn file ảnh chụp của (frame, phiên bản, theme). */
@@ -335,38 +419,28 @@ export class StudioCore {
   async createComment(workspace: string, slug: string, body: CreateCommentBody, actor: Actor = humanActor()): Promise<Comment> {
     const runtime = this.#requireProject(workspace, slug);
     const frameVersion = this.#frameVersion(runtime, body.frame);
-    const now = new Date();
-    const id = newUlid(now.getTime());
-    const comment = CommentSchema.parse({
-      schemaVersion: 1,
-      id,
-      project: runtime.state.ref,
-      frame: body.frame,
-      frameVersion,
-      anchor: body.anchor,
-      status: 'open',
-      createdBy: actor,
-      createdAt: now.toISOString(),
-      messages: [newMessage(actor, body.body, now)],
-    });
-    return this.#writeComment(runtime, id, () => comment);
+    const comment = await createCommentFile(runtime.state.dir, { ...body, project: runtime.state.ref, frameVersion, actor });
+    return this.#syncWrittenComment(runtime, comment);
   }
 
   async addCommentMessage(workspace: string, slug: string, id: string, body: string, actor: Actor = humanActor()): Promise<Comment> {
     const runtime = this.#requireProject(workspace, slug);
-    return this.#writeComment(runtime, id, (current) => {
-      const comment = existing(current, id);
-      return { ...comment, messages: [...comment.messages, newMessage(actor, body)] };
-    });
+    const comment = await addCommentFileMessage(runtime.state.dir, id, body, actor, () => runtime.state.file<Comment>(commentRel(id)));
+    return this.#syncWrittenComment(runtime, comment);
   }
 
   /** Đổi trạng thái thread theo luật AC27 (`applyStatusChange`). */
   async setCommentStatus(workspace: string, slug: string, id: string, change: PatchCommentBody, actor: Actor = humanActor()): Promise<Comment> {
     const runtime = this.#requireProject(workspace, slug);
-    return this.#writeComment(runtime, id, (current) => {
-      const comment = existing(current, id);
-      return applyStatusChange(comment, { ...change, actor, frameVersion: runtime.frames.get(comment.frame)?.version ?? comment.frameVersion });
-    });
+    const comment = await setCommentFileStatus(
+      runtime.state.dir,
+      id,
+      change,
+      (current) => runtime.frames.get(current.frame)?.version ?? current.frameVersion,
+      actor,
+      () => runtime.state.file<Comment>(commentRel(id)),
+    );
+    return this.#syncWrittenComment(runtime, comment);
   }
 
   #frameVersion(runtime: ProjectRuntime, frame: string): string {
@@ -376,40 +450,12 @@ export class StudioCore {
   }
 
   /**
-   * Ghi một comment, tuần tự theo từng comment: đọc bản hiện tại (trên đĩa, để không đè lên lần sửa tay chưa được watcher báo),
-   * đổi, ghi nguyên tử, rồi đối chiếu vào index. Sự kiện chỉ do bước đối chiếu phát (`#syncComment`), nên lần ghi này và lần
+   * Đối chiếu comment vừa ghi vào index. Sự kiện chỉ do bước đối chiếu này phát (`#syncComment`), nên lần ghi này và lần
    * watcher bắt lại chính nó chỉ cho một sự kiện.
    */
-  async #writeComment(runtime: ProjectRuntime, id: string, change: (current: Comment | undefined) => Comment): Promise<Comment> {
-    const rel = commentRel(id);
-    const chainKey = `${runtime.state.ref}/${id}`;
-    const previous = this.#commentChains.get(chainKey) ?? Promise.resolve();
-    const run = async (): Promise<Comment> => {
-      const current = await this.#readComment(runtime, rel);
-      const next = CommentSchema.parse(change(current));
-      await mkdir(join(runtime.state.dir, 'comments'), { recursive: true });
-      await writeJsonAtomic(join(runtime.state.dir, rel), next);
-      await this.#serialize(runtime.state.ref, () => this.#syncComment(runtime, rel, false));
-      return next;
-    };
-    const next = previous.then(run, run);
-    const settled = next.catch(() => undefined);
-    this.#commentChains.set(chainKey, settled);
-    void settled.then(() => {
-      if (this.#commentChains.get(chainKey) === settled) this.#commentChains.delete(chainKey);
-    });
-    return next;
-  }
-
-  /** Bản hợp lệ của comment: từ đĩa, không đọc được hay sai schema thì bản hợp lệ gần nhất trong index. */
-  async #readComment(runtime: ProjectRuntime, rel: string): Promise<Comment | undefined> {
-    try {
-      const parsed = CommentSchema.safeParse(JSON.parse(await readFile(join(runtime.state.dir, rel), 'utf8')));
-      if (parsed.success) return parsed.data;
-    } catch {
-      // Chưa có file, hoặc đang ghi dở: dùng bản trong index.
-    }
-    return runtime.state.file<Comment>(rel);
+  async #syncWrittenComment(runtime: ProjectRuntime, comment: Comment): Promise<Comment> {
+    await this.#serialize(runtime.state.ref, () => this.#syncComment(runtime, commentRel(comment.id), false));
+    return comment;
   }
 
   /** Đọc lại một file comment vào index và phát đúng một sự kiện nếu nội dung hợp lệ đổi. Gọi trong hàng đợi của project. */
@@ -428,6 +474,169 @@ export class StudioCore {
     } catch {
       return undefined;
     }
+  }
+
+  // ---- E8: trạng thái màn, cổng chặn, miễn trừ ---------------------------------------------------------
+
+  /**
+   * Đổi trạng thái của màn chứa `frame` (mã frame bất kỳ của màn; `S07` hay `S07@het-gio` cùng một màn).
+   * Sang `in-review` phải qua `gateReview` (AC18); `approved` chỉ do human. Ghi nguyên tử rồi phát `project.updated`.
+   */
+  async setScreenStatus(workspace: string, slug: string, frame: string, status: ScreenStatus, actor: Actor = humanActor()): Promise<Screen> {
+    const runtime = this.#requireProject(workspace, slug);
+    const code = this.#screenOf(runtime, frame);
+    const rel = screenRel(code);
+    const fallback = () => runtime.state.file<Screen>(rel);
+    if (status === 'approved' && actor.kind !== 'human') throw new StudioError('STATUS_FORBIDDEN', 'Chỉ human được đặt trạng thái approved');
+    const current = (await readScreenFile(runtime.state.dir, code)) ?? fallback();
+    if (!current) throw new StudioError('SCREEN_NOT_FOUND', `Không có màn "${code}" trong project`);
+    if (current.status === status) return current;
+
+    if (status === 'in-review') await this.#passGate(runtime, code);
+    const { screen } = await writeScreenStatus(runtime.state.dir, code, status, actor, { fallback });
+    await this.#serialize(runtime.state.ref, () => this.#syncScreen(runtime, rel));
+    return screen;
+  }
+
+  /** Thêm miễn trừ cho (luật, frame, node) vào `screen.json` của màn chứa `frame`. Không render lại. `reason` rỗng thì `REASON_REQUIRED`. */
+  async addWaiver(workspace: string, slug: string, frame: string, input: AddWaiverBody, actor: Actor = humanActor()): Promise<Screen['waivers'][number]> {
+    const runtime = this.#requireProject(workspace, slug);
+    const code = this.#screenOf(runtime, frame);
+    const rel = screenRel(code);
+    const { waiver } = await addWaiverToScreen(runtime.state.dir, code, { ...input, frame }, actor, { fallback: () => runtime.state.file<Screen>(rel) });
+    await this.#serialize(runtime.state.ref, () => this.#syncScreen(runtime, rel));
+    return waiver;
+  }
+
+  #screenOf(runtime: ProjectRuntime, frame: string): string {
+    const record = listFrames(runtime.state).find((candidate) => candidate.id === frame);
+    if (!record) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frame}" trong project`);
+    if (!record.screen) throw new StudioError('SCREEN_NOT_FOUND', `Frame "${frame}" không thuộc màn nào`);
+    return record.screen;
+  }
+
+  /** Đọc lại `screen.json` vào index và phát `project.updated` nếu nội dung hợp lệ đổi. Gọi trong hàng đợi của project. */
+  async #syncScreen(runtime: ProjectRuntime, rel: string): Promise<void> {
+    if (await runtime.state.refresh(rel)) this.#emit({ event: 'project.updated', data: { project: runtime.state.ref } });
+  }
+
+  /** Cổng chặn của màn: kiểm trước các frame chưa có kết quả ở phiên bản hiện tại, rồi ném `GATE_BLOCKED` nếu còn lỗi Chặn chưa miễn trừ. */
+  async #passGate(runtime: ProjectRuntime, code: string): Promise<void> {
+    await this.#refreshNow(runtime, screenRel(code));
+
+    const project = runtime.state.project as Project;
+    const screen = (await readScreenFile(runtime.state.dir, code)) ?? runtime.state.file<Screen>(screenRel(code));
+    const frames = listFrames(runtime.state).filter((frame) => frame.screen === code).map((frame) => frame.id);
+    const result = await gateReview({
+      frames,
+      themes: project.themes,
+      waivers: screen?.waivers ?? [],
+      load: (frame, theme) => this.#ensureChecks(runtime, frame, theme),
+    });
+    if (!result.ok) throw new GateBlockedStudioError(result.blocking);
+  }
+
+  /** Dựng lại phiên bản của frame chứa `rel` ngay bây giờ, không chờ watcher (debounce) thấy file đổi. */
+  async #refreshNow(runtime: ProjectRuntime, rel: string): Promise<void> {
+    const key = runtime.state.ref;
+    this.#pendingFor(key).rels.add(rel);
+    await this.#serialize(key, () => this.#flush(key, false));
+  }
+
+  /** Chạy bộ kiểm cho CLI: mỗi theme được hỏi (mặc định mọi theme của project) một kết quả ở phiên bản hiện tại, dùng lại kết quả đã lưu khi còn hiệu lực. */
+  async runFrameChecks(workspace: string, slug: string, frameId: string, theme?: Theme): Promise<FrameChecksResponse[]> {
+    const runtime = this.#requireProject(workspace, slug);
+    const themes = theme ? [this.#validTheme(runtime, theme)] : [...(runtime.state.project as Project).themes];
+    const frame = this.#requireFrame(runtime, frameId);
+    await this.#refreshNow(runtime, frame.file);
+    await Promise.all(themes.map((chosen) => this.#ensureChecks(runtime, frameId, chosen)));
+    return Promise.all(themes.map((chosen) => this.getFrameChecks(workspace, slug, frameId, chosen)));
+  }
+
+  /** Chụp một frame ở một theme cho CLI bằng renderer của server (cùng hàng đợi, không mở Chromium thứ hai). Luôn vẽ lại. */
+  async snapFrame(workspace: string, slug: string, frameId: string, theme?: Theme): Promise<SnapResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const chosen = this.#validTheme(runtime, theme);
+    const frame = this.#requireFrame(runtime, frameId);
+    await this.#refreshNow(runtime, frame.file);
+    for (let attempt = 0; attempt < MAX_CHECK_ATTEMPTS; attempt += 1) {
+      if (this.#stopped) throw new Error('Core đã dừng');
+      const known = runtime.frames.get(frameId);
+      if (!known || known.version === null || known.inputs === null) {
+        return { frame: frameId, version: null, theme: chosen, status: 'error', error: { code: 'FILE_MISSING', file: frame.file, message: `Không tìm thấy file ${frame.file}` } };
+      }
+      let output: RenderOutput | undefined;
+      const { version, inputs } = known;
+      this.#captureSeq += 1;
+      const ref = runtime.state.ref;
+      await this.#enqueueAndWait({
+        key: `${ref}|${frameId}|${chosen}|snap${this.#captureSeq}`,
+        ref,
+        frameId,
+        version,
+        inputs,
+        theme: chosen,
+        force: true,
+        warmup: false,
+        announce: true,
+        capture: (rendered) => {
+          output = rendered;
+        },
+      });
+      if (known.version !== version || known.inputs !== inputs) continue;
+      if (output?.png1x) {
+        return { frame: frameId, version, theme: chosen, status: 'ready', png: { '1x': Buffer.from(output.png1x).toString('base64'), '2x': Buffer.from(output.images['2x']).toString('base64') } };
+      }
+      const result = known.results.get(chosen);
+      if (result?.status === 'error') return { frame: frameId, version, theme: chosen, status: 'error', error: result.error };
+    }
+    return { frame: frameId, version: null, theme: chosen, status: 'error', error: { code: 'RENDER_FAILED', file: frame.file, message: 'Frame liên tục đổi trong lúc chụp' } };
+  }
+
+  #requireFrame(runtime: ProjectRuntime, frameId: string): FrameRecord {
+    const frame = listFrames(runtime.state).find((candidate) => candidate.id === frameId);
+    if (!frame) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frameId}" trong project`);
+    return frame;
+  }
+
+  /** Kết quả kiểm của phiên bản hiện tại; chưa có thì xếp việc kiểm vào hàng đợi renderer và chờ xong. */
+  async #ensureChecks(runtime: ProjectRuntime, frameId: string, theme: Theme): Promise<ChecksOutcome> {
+    const ref = runtime.state.ref;
+    let force = false;
+    let file = '';
+    for (let attempt = 0; attempt < MAX_CHECK_ATTEMPTS; attempt += 1) {
+      if (this.#stopped) throw new Error('Core đã dừng');
+      const known = runtime.frames.get(frameId);
+      const frame = listFrames(runtime.state).find((candidate) => candidate.id === frameId);
+      if (!known || !frame) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frameId}" trong project`);
+      file = frame.file;
+      if (known.version === null || known.inputs === null) {
+        return { status: 'error', error: { code: 'FILE_MISSING', file: frame.file, message: `Không tìm thấy file ${frame.file}` } };
+      }
+      const outcome = await this.#readChecks(runtime, frameId, theme);
+      if (outcome.status === 'ready') return outcome;
+      if (outcome.status === 'error') return outcome;
+      // Đã có kết quả hợp lệ trong index mà file không đọc được: lần sau vẽ lại hẳn.
+      force = force || known.results.get(theme)?.version === known.version;
+
+      await this.#enqueueAndWait({ key: `${ref}|${frameId}|${theme}`, ref, frameId, version: known.version, inputs: known.inputs, theme, force, warmup: false, announce: true });
+    }
+    return { status: 'error', error: { code: 'RENDER_FAILED', file, message: 'Frame liên tục đổi trong lúc kiểm, chưa có kết quả cho phiên bản hiện tại' } };
+  }
+
+  async #enqueueAndWait(job: RenderJob): Promise<void> {
+    const done = new Promise<void>((resolve) => {
+      const waiting = this.#waiters.get(job.key) ?? new Set();
+      waiting.add(resolve);
+      this.#waiters.set(job.key, waiting);
+    });
+    this.#scheduler.enqueue(job);
+    await done;
+  }
+
+  #settle(key: string): void {
+    for (const resolve of this.#waiters.get(key) ?? []) resolve();
+    this.#waiters.delete(key);
   }
 
   // ---- Client đang xem gì -----------------------------------------------------------------------------
@@ -526,7 +735,7 @@ export class StudioCore {
     }
     let runtime = this.#projects.get(key);
     if (!runtime) {
-      runtime = { state: new ProjectState(workspace, slug, dir), announced: false, errorSignature: '[]', frames: new Map() };
+      runtime = { state: new ProjectState(workspace, slug, dir), announced: false, errorSignature: '[]', inputs: '', frames: new Map() };
       this.#projects.set(key, runtime);
     }
     const { state } = runtime;
@@ -580,12 +789,21 @@ export class StudioCore {
       }
     }
 
+    // Đầu vào của luật ngoài phiên bản frame đổi (fixtures, glossary, SOURCES, danh sách frame, themes): mọi frame phải xét lại khoá.
+    const inputs = await hashProjectInputs(runtime.state.dir, project, frames);
+    if (inputs !== runtime.inputs) {
+      runtime.inputs = inputs;
+      all = true;
+    }
+
     const jobs: RenderJob[] = [];
+    // Màn → phiên bản mới của frame đầu tiên đổi trong lượt này.
+    const edited = new Map<string, string>();
     for (const frame of frames) {
       let known = runtime.frames.get(frame.id);
       const isNew = !known;
       if (!known) {
-        known = { version: null, results: new Map() };
+        known = { version: null, inputs: null, results: new Map() };
         runtime.frames.set(frame.id, known);
       }
       if (!isNew && !all && !touched.has(frame.id)) continue;
@@ -596,23 +814,47 @@ export class StudioCore {
         continue;
       }
       const versionChanged = version !== known.version;
+      if (versionChanged && !initial && known.version !== null && frame.screen && !edited.has(frame.screen)) edited.set(frame.screen, version);
       known.version = version;
+      known.inputs = frameInputsKey(inputs, frame.screen ? runtime.state.file<Screen>(screenRel(frame.screen)) : undefined);
       if (versionChanged && !initial) this.#emit({ event: 'frame.changed', data: { project: key, id: frame.id, version } });
       for (const theme of project.themes) {
         const result = known.results.get(theme);
-        if (!force && !versionChanged && result?.version === version) continue;
-        jobs.push({ key: `${key}|${frame.id}|${theme}`, ref: key, frameId: frame.id, version, theme, force, warmup: initial, announce: !initial });
+        if (!force && !versionChanged && result?.version === version && result.inputs === known.inputs) continue;
+        jobs.push({ key: `${key}|${frame.id}|${theme}`, ref: key, frameId: frame.id, version, inputs: known.inputs, theme, force, warmup: initial, announce: !initial });
       }
     }
     this.#scheduler.enqueueMany(jobs);
+    for (const [code, version] of edited) await this.#revertApproved(runtime, code, version);
+  }
+
+  /** Màn `approved` có frame đổi phiên bản thì về `in-review`: ghi `screen.json`, thêm dòng vào `status-log.jsonl`, phát `project.updated` (AC19). */
+  async #revertApproved(runtime: ProjectRuntime, code: string, version: string): Promise<void> {
+    const rel = screenRel(code);
+    const now = new Date();
+    try {
+      const { written } = await updateScreenFile(
+        runtime.state.dir,
+        code,
+        (current) => (current.status === 'approved' ? { ...current, status: 'in-review' } : undefined),
+        { now, fallback: () => runtime.state.file<Screen>(rel) },
+      );
+      if (!written) return;
+      await appendStatusLog(runtime.state.dir, { at: now.toISOString(), screen: code, from: 'approved', to: 'in-review', reason: 'file-changed', version });
+      await this.#syncScreen(runtime, rel);
+    } catch (error) {
+      // Màn chưa có `screen.json` hợp lệ thì không có trạng thái để đổi.
+      if (!(error instanceof StudioError && error.code === 'SCREEN_NOT_FOUND')) throw error;
+    }
   }
 
   #recordMissing(key: string, project: Project, frame: FrameRecord, known: FrameRuntime, initial: boolean): void {
     known.version = null;
+    known.inputs = null;
     const error: RenderErrorRecord = { code: 'FILE_MISSING', file: frame.file, message: `Không tìm thấy file ${frame.file}` };
     for (const theme of project.themes) {
       const before = known.results.get(theme);
-      known.results.set(theme, { version: null, status: 'error', error });
+      known.results.set(theme, { version: null, inputs: null, status: 'error', error });
       if (initial || (before?.status === 'error' && before.error.code === error.code && before.error.file === error.file)) continue;
       this.#emit({ event: 'frame.error', data: { project: key, id: frame.id, version: null, theme, ...error } });
     }
@@ -642,10 +884,18 @@ export class StudioCore {
   }
 
   async #runJob(job: RenderJob): Promise<void> {
+    try {
+      await this.#render(job);
+    } finally {
+      this.#settle(job.key);
+    }
+  }
+
+  async #render(job: RenderJob): Promise<void> {
     const runtime = this.#projects.get(job.ref);
     const frame = runtime && listFrames(runtime.state).find((candidate) => candidate.id === job.frameId);
     const known = runtime?.frames.get(job.frameId);
-    if (!runtime || !frame || !known || known.version !== job.version) return;
+    if (!runtime || !frame || !known || known.version !== job.version || known.inputs !== job.inputs) return;
 
     const dir = runtime.state.dir;
     const images = SNAPSHOT_LEVELS.map((level) => snapshotPath(dir, frame.id, job.version, job.theme, level));
@@ -654,12 +904,13 @@ export class StudioCore {
 
     let result: RenderResult;
     let rendered = false;
-    const cached = job.force ? undefined : await this.#readCachedChecks(images, checks, nodes, frame.id, job.version, job.theme);
+    const cached = job.force || job.capture ? undefined : await this.#readCachedChecks(images, checks, nodes, frame.id, job);
     if (cached) {
-      result = { version: job.version, status: 'ok', counts: cached };
+      result = this.#okResult(frame.id, job, cached);
     } else {
       try {
         const { width, height } = DEVICES[frame.device];
+        const themes = (runtime.state.project as Project).themes;
         const output = await this.#renderer.render({
           frame: frame.id,
           version: job.version,
@@ -669,23 +920,27 @@ export class StudioCore {
           device: frame.device,
           width,
           height,
+          colorOnly: job.theme !== themes[0],
+          ...(job.capture && { png1x: true }),
         });
+        const stored: FrameChecks = { ...output.checks, inputs: job.inputs };
         await mkdir(join(images[0] as string, '..'), { recursive: true });
         for (const [index, level] of SNAPSHOT_LEVELS.entries()) await writeFileAtomic(images[index] as string, output.images[level]);
         await mkdir(join(checks, '..'), { recursive: true });
-        await writeJsonAtomic(checks, output.checks);
+        await writeJsonAtomic(checks, stored);
         await mkdir(join(nodes, '..'), { recursive: true });
         await writeJsonAtomic(nodes, output.nodes);
-        result = { version: job.version, status: 'ok', counts: output.checks.counts };
+        result = this.#okResult(frame.id, job, stored);
         rendered = true;
+        job.capture?.(output);
       } catch (error) {
-        result = { version: job.version, status: 'error', error: errorRecord(error, frame.file) };
+        result = { version: job.version, inputs: job.inputs, status: 'error', error: errorRecord(error, frame.file) };
         rendered = true;
       }
     }
 
     // Frame đã đổi trong lúc chụp: kết quả này cũ, việc mới đã nằm trong hàng đợi.
-    if (this.#stopped || known.version !== job.version) return;
+    if (this.#stopped || known.version !== job.version || known.inputs !== job.inputs) return;
     known.results.set(job.theme, result);
     if (!rendered && !job.announce) return;
 
@@ -698,13 +953,25 @@ export class StudioCore {
     }
   }
 
-  /** Kết quả đã lưu chỉ đủ khi có cả ba mức ảnh, checks và nodes (AC20). */
-  async #readCachedChecks(images: string[], checks: string, nodes: string, frame: string, version: string, theme: Theme): Promise<CheckCounts | undefined> {
+  #okResult(frameId: string, job: RenderJob, checks: FrameChecks): RenderResult {
+    const root = rootNodeOf(frameId);
+    return {
+      version: job.version,
+      inputs: job.inputs,
+      status: 'ok',
+      counts: checks.counts,
+      findings: checks.findings.map((finding) => ({ rule: finding.rule, severity: finding.severity, node: finding.node ?? root })),
+    };
+  }
+
+  /** Kết quả đã lưu chỉ đủ khi có cả ba mức ảnh, checks và nodes (AC20), và `checks` cùng phiên bản lẫn khoá đầu vào (AC9). */
+  async #readCachedChecks(images: string[], checks: string, nodes: string, frame: string, job: RenderJob): Promise<FrameChecks | undefined> {
     try {
       for (const image of images) await access(image);
       await access(nodes);
       const parsed = FrameChecksSchema.safeParse(JSON.parse(await readFile(checks, 'utf8')));
-      return parsed.success && parsed.data.frame === frame && parsed.data.version === version && parsed.data.theme === theme ? parsed.data.counts : undefined;
+      const valid = parsed.success && parsed.data.frame === frame && parsed.data.version === job.version && parsed.data.theme === job.theme && parsed.data.inputs === job.inputs;
+      return valid ? parsed.data : undefined;
     } catch {
       return undefined;
     }
@@ -776,11 +1043,14 @@ export class StudioCore {
         errors: runtime.state.errors(),
       };
     }
-    const theme = this.#validTheme(runtime, undefined);
     let blockingErrors = 0;
-    for (const frame of runtime.frames.values()) {
-      const result = frame.results.get(theme);
-      if (result?.status === 'ok' && result.version === frame.version) blockingErrors += result.counts.block;
+    for (const [frameId, frame] of runtime.frames) {
+      const waivers = this.#waiversOf(runtime, frameId);
+      for (const theme of project.themes) {
+        const result = frame.results.get(theme);
+        if (result?.status !== 'ok' || result.version !== frame.version || result.inputs !== frame.inputs) continue;
+        blockingErrors += result.findings.filter((finding) => finding.severity === 'block' && !findWaiver(waivers, frameId, finding)).length;
+      }
     }
     return {
       slug: project.slug,

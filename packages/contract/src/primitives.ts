@@ -10,6 +10,8 @@ export const IsoDateTime = z.iso.datetime({ offset: true });
 export const IsoDate = z.iso.date();
 
 export const ScreenCode = z.string().regex(/^S\d{2,3}$/, 'Mã màn dạng S07 hoặc S112');
+/** Mã luật cố định của bộ kiểm; nhóm có thể chứa số (C-A11Y-01). */
+export const RuleId = z.string().regex(/^C-[A-Z][A-Z0-9]*-\d{2}$/, 'Mã luật dạng C-TOK-04 hoặc C-A11Y-01');
 export const FrameId = z
   .string()
   .regex(/^(?:S\d{2,3}(?:@[a-z0-9]+(?:-[a-z0-9]+)*)?|DS-[a-z0-9]+(?:-[a-z0-9]+)*)$/, 'ID frame dạng S07, S07@het-gio hoặc DS-colors');

@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ProjectSummary, ServerEvent } from '@studio/contract';
+import type { ProjectSummary, ScreenStatus, ServerEvent } from '@studio/contract';
 import { createAnchor } from '@studio/contract/anchor';
-import { api, snapshotUrl } from '../api/client.js';
+import { blockTotal } from '../checks/checks-store.js';
+import { CheckPanel } from '../checks/CheckPanel.js';
+import { useChecks, useChecksState } from '../checks/useChecks.js';
+import { WaiverDialog, type WaiverTarget } from '../checks/WaiverDialog.js';
+import { firstWaivable, targetOfRow, withoutWaived, type BlockingItem } from '../checks/waiver-target.js';
+import { ViolationStore } from '../checks/violation-store.js';
+import { findRow, type CheckRow } from '../checks/view.js';
+import { ApiError, api, snapshotUrl } from '../api/client.js';
 import { useConnection, useServerEvents } from '../api/connection.js';
 import type { Draft } from '../comments/CommentOverlay.js';
 import { CommentsPanel } from '../comments/CommentsPanel.js';
@@ -27,9 +34,11 @@ import { describeFrames } from './frame-info.js';
 import { frameOrigin } from './frame-origin.js';
 import { InfoPanel, type RightTab } from './InfoPanel.js';
 import { LayerPanel } from './LayerPanel.js';
+import { BlockedNotice, StatusControl, StatusError } from './StatusControl.js';
 import { escapeAction, modeForKey, type CanvasMode } from './modes.js';
 import type { FlashEntry } from './OverlayLayer.js';
 import type { AnchorHit } from './FrameLayer.js';
+import { LIVE_MIN_ZOOM } from './lod.js';
 import { useCanvasData } from './useCanvasData.js';
 
 const FLASH_MS = 450;
@@ -77,12 +86,25 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
 
   const comments = useComments(workspace, project, appTheme);
   const commentsState = useCommentsState(comments);
+  const { store: checks, reload: reloadChecks } = useChecks(workspace, project);
+  const checksState = useChecksState(checks);
+  const violations = useMemo(() => new ViolationStore(), []);
+  /** Vi phạm đang mở ở panel Kiểm (frame và khoá của dòng). */
+  const [openCheck, setOpenCheck] = useState<{ frame: string; key: string } | null>(null);
+  /** Đổi trạng thái: đang gọi API, lần bị cổng chặn từ chối gần nhất (theo mã màn), lỗi khác, hộp thoại Miễn trừ đang mở, panel Kiểm chỉ hiện nhóm Chặn. */
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [blocked, setBlocked] = useState<{ screen: string; blocking: BlockingItem[] } | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [waiver, setWaiver] = useState<WaiverTarget | null>(null);
+  const [onlyBlock, setOnlyBlock] = useState(false);
   const openComments = commentsState.comments.filter((comment) => comment.status === 'open').length;
 
   const page = canvas?.pages.find((candidate) => candidate.id === pageId) ?? canvas?.pages[0];
   const frames = useMemo(() => describeFrames(page?.frames ?? []), [page]);
   const sections = page?.sections ?? [];
   const selected = frames.find((frame) => frame.id === selectedId) ?? null;
+  const activeRow = openCheck ? findRow(checksState, openCheck.frame, openCheck.key) : null;
+  const activeViolation = tab === 'check' && activeRow && (selectedId === null || selectedId === activeRow.frame) ? { frame: activeRow.frame, finding: activeRow.finding } : null;
   const loading = load.state === 'loading';
   const totalFrames = canvas?.pages.reduce((sum, candidate) => sum + candidate.frames.length, 0) ?? 0;
   const workspaceName = (workspaces.state === 'ready' ? workspaces.data.find((item) => item.slug === workspace)?.name : undefined) ?? workspace;
@@ -272,6 +294,94 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
     [comments, canvas, pageId, select, openThread],
   );
 
+  // Bấm một vi phạm ở panel Kiểm: công tắc Theme app chuyển theo theme của lỗi, camera bay tới frame (zoom đủ để thành iframe),
+  // rồi phần tử vi phạm được tô. Bấm lại dòng đang mở thì gập và bỏ tô.
+  const openCheckRow = useCallback(
+    async (row: CheckRow | null) => {
+      if (!row) {
+        setOpenCheck(null);
+        return;
+      }
+      const { frame: frameId, finding } = row;
+      if (finding.theme !== appTheme && canvas?.themes.includes(finding.theme)) setAppThemeChoice(finding.theme);
+      const target = canvas?.pages.find((candidate) => candidate.frames.some((frame) => frame.id === frameId));
+      if (target && target.id !== pageId) {
+        setPageId(target.id);
+        await new Promise((resolve) => setTimeout(resolve, PAGE_SWITCH_MS));
+      }
+      select(frameId);
+      setOpenCheck({ frame: frameId, key: row.key });
+      handle.current?.fitFrame(frameId, LIVE_MIN_ZOOM);
+    },
+    [appTheme, canvas, pageId, select],
+  );
+  const rerunChecks = useCallback(
+    async (ids: readonly string[]) => {
+      await Promise.all(ids.map((id) => api.runChecks(workspace, project, id).catch(() => undefined)));
+      await reloadChecks();
+    },
+    [workspace, project, reloadChecks],
+  );
+  // Chọn frame khác thì dòng đang mở không còn thuộc phạm vi của panel: gập và bỏ tô.
+  useEffect(() => {
+    if (openCheck && selectedId && openCheck.frame !== selectedId) setOpenCheck(null);
+  }, [openCheck, selectedId]);
+  const violationNode = activeViolation?.finding.node;
+  const violationFrame = activeViolation?.frame;
+  useEffect(() => {
+    violations.track(violationFrame && violationNode ? { frame: violationFrame, node: violationNode } : null);
+  }, [violations, violationFrame, violationNode]);
+
+  // Màn của frame đang chọn (frame trạng thái dùng chung trạng thái với màn gốc).
+  const screenCode = selected && selected.kind !== 'system' ? (selected.parent ?? selected.id) : null;
+  const screenStatus = selected?.kind !== 'system' ? selected?.status : undefined;
+  const selectedBlocked = blocked && blocked.screen === screenCode ? blocked : null;
+
+  // Chọn màn khác thì bỏ thông báo của màn trước và lọc Chặn.
+  useEffect(() => {
+    setStatusError(null);
+    setOnlyBlock(false);
+  }, [screenCode]);
+
+  const changeStatus = useCallback(
+    async (next: ScreenStatus) => {
+      if (!selected || !screenCode) return;
+      setStatusBusy(true);
+      setStatusError(null);
+      setBlocked(null);
+      try {
+        await api.setFrameStatus(workspace, project, selected.id, next);
+        reload();
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'GATE_BLOCKED' && error.gate) setBlocked({ screen: screenCode, blocking: error.gate.blocking });
+        else setStatusError(vi.status.failed);
+      } finally {
+        setStatusBusy(false);
+      }
+    },
+    [selected, screenCode, workspace, project, reload],
+  );
+  // Panel Kiểm hiện frame đang chọn: nếu frame đó không có lỗi đang chặn thì chuyển sang frame có lỗi đầu tiên của màn.
+  const seeBlocking = useCallback(() => {
+    const items = selectedBlocked?.blocking ?? [];
+    const first = items[0];
+    if (first && !items.some((item) => item.frame === selectedId)) select(first.frame);
+    setOnlyBlock(true);
+    setTab('check');
+  }, [selectedBlocked, selectedId, select]);
+  const waiveFirst = useCallback(() => {
+    const target = selectedBlocked && firstWaivable(selectedBlocked.blocking, checksState);
+    if (target) setWaiver(target);
+  }, [selectedBlocked, checksState]);
+  // Miễn trừ xong: lỗi đó rời danh sách đang chặn (chip và chấm đỏ cập nhật qua project.updated).
+  const onWaived = useCallback((target: WaiverTarget) => {
+    setBlocked((current) => {
+      if (!current) return current;
+      const rest = withoutWaived(current.blocking, target);
+      return rest.length === 0 ? null : { ...current, blocking: rest };
+    });
+  }, []);
+
   // Esc: đóng ô soạn hoặc popover, rồi bỏ chọn phần tử, rồi về chế độ Xem, rồi bỏ chọn frame.
   const onEscape = useCallback(() => {
     const action = escapeAction({ mode, popover: draft !== null || openId !== null, node: inspect.state.selected !== null, frame: selectedId !== null });
@@ -405,6 +515,9 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         mode={mode}
         inspect={inspect}
         comments={comments}
+        checks={checks}
+        violations={violations}
+        activeViolation={activeViolation}
         commentLayer={{ workspace, project, statusFilter: commentFilter.status, openId, draft, onOpen: openThread, onHide: hideThread, onCancelDraft: cancelDraft, onSend: sendDraft }}
         onAnchorHit={onAnchorHit}
         initialCamera={initialCamera}
@@ -435,12 +548,23 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
           </div>
         )}
       </CanvasView>
+      {waiver && <WaiverDialog workspace={workspace} project={project} target={waiver} onClose={() => setWaiver(null)} onDone={onWaived} />}
       <InfoPanel
         tab={tab}
         onTab={setTab}
         inspect={<InspectPanel store={inspect} appTheme={appTheme} contrastSource={contrastSource} />}
         comment={<CommentsPanel state={commentsState} frames={allFrames} filter={commentFilter} onFilter={setCommentFilter} openId={openId} onOpen={(id) => void flyToThread(id)} />}
         openComments={openComments}
+        check={<CheckPanel state={checksState} workspace={workspace} project={project} projectName={canvas?.name ?? project} frame={selected} frames={allFrames} openKey={openCheck?.key ?? null} onOpen={(row) => void openCheckRow(row)} onRerun={rerunChecks} onWaive={(row) => setWaiver(targetOfRow(row))} onlyBlock={onlyBlock} onShowAll={() => setOnlyBlock(false)} />}
+        blocking={blockTotal(checksState, selected ? [selected.id] : undefined)}
+        statusControl={screenStatus ? <StatusControl status={screenStatus} busy={statusBusy} onSelect={(next) => void changeStatus(next)} /> : null}
+        statusNotice={
+          selectedBlocked ? (
+            <BlockedNotice blocking={selectedBlocked.blocking} themes={canvas?.themes ?? []} canWaive={firstWaivable(selectedBlocked.blocking, checksState) !== null} onSee={seeBlocking} onWaive={waiveFirst} />
+          ) : statusError ? (
+            <StatusError message={statusError} />
+          ) : null
+        }
         frame={selected} sectionName={sections.find((section) => section.id === selected?.section)?.name} errors={canvas?.errors ?? []} hidden={panelsHidden} />
     </div>
   );

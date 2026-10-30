@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "file": "images/cover/anh-nho.png",
+      "role": "cover",
+      "url": "https://example.com/mau",
+      "author": "Mẫu kiểm",
+      "license": "CC0",
+      "retrievedAt": "2026-10-30"
+    }
+  ]
+}

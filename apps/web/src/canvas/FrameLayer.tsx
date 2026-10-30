@@ -5,6 +5,7 @@ import { snapshotUrl } from '../api/client.js';
 import { vi } from '../i18n/vi.js';
 import type { CommentStore } from '../comments/comment-store.js';
 import { Icon } from '../shell/Icon.js';
+import type { ViolationStore } from '../checks/violation-store.js';
 import type { InspectStore } from '../inspect/inspect-store.js';
 import type { FrameInfo } from './frame-info.js';
 import { frameUrl } from './frame-origin.js';
@@ -30,6 +31,7 @@ interface FrameLayerProps {
   mode: CanvasMode;
   inspect: InspectStore;
   comments: CommentStore;
+  violations: ViolationStore;
   /** Wheel, gesture và phím mà runtime chuyển tiếp từ iframe, đã đổi sang toạ độ cửa sổ. */
   onForward: (input: ForwardedInput) => void;
   /** Bấm ở chế độ Góp ý: node gần nhất có `data-node` và điểm bấm (toạ độ frame). */
@@ -53,12 +55,13 @@ interface SlotProps {
   canvasMode: CanvasMode;
   inspect: InspectStore;
   comments: CommentStore;
+  violations: ViolationStore;
   onForward: (input: ForwardedInput) => void;
   onAnchorHit: (frame: string, hit: AnchorHit) => void;
 }
 
 /** Iframe thật, nằm ẩn chồng lên ảnh chụp cho tới khi runtime báo `ready` (font và ảnh đã tải): không nhấp nháy, không lệch. */
-function LiveFrame({ frame, src, appTheme, origin, mode, inspect, comments, onReady, onForward, onAnchorHit }: { frame: FrameInfo; src: string; appTheme: string; origin: string; mode: CanvasMode; inspect: InspectStore; comments: CommentStore; onReady: (ready: boolean) => void; onForward: (input: ForwardedInput) => void; onAnchorHit: (frame: string, hit: AnchorHit) => void }) {
+function LiveFrame({ frame, src, appTheme, origin, mode, inspect, comments, violations, onReady, onForward, onAnchorHit }: { frame: FrameInfo; src: string; appTheme: string; origin: string; mode: CanvasMode; inspect: InspectStore; comments: CommentStore; violations: ViolationStore; onReady: (ready: boolean) => void; onForward: (input: ForwardedInput) => void; onAnchorHit: (frame: string, hit: AnchorHit) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const readyRef = useRef(onReady);
@@ -68,7 +71,8 @@ function LiveFrame({ frame, src, appTheme, origin, mode, inspect, comments, onRe
     setReady(false);
     readyRef.current(false);
     comments.suspend(frame.id);
-  }, [src, comments, frame.id]);
+    violations.suspend(frame.id);
+  }, [src, comments, violations, frame.id]);
 
   useRuntimeMessages(ref, origin, (message) => {
     if (message.type === 'ready') {
@@ -76,10 +80,12 @@ function LiveFrame({ frame, src, appTheme, origin, mode, inspect, comments, onRe
       readyRef.current(true);
       inspect.refresh(frame.id); // frame nạp lại: rect và style của phần tử đang chọn có thể đã đổi
       comments.refresh(frame.id); // vị trí ghim theo DOM của phiên bản mới
+      violations.refresh(frame.id); // hộp của phần tử vi phạm theo DOM của phiên bản mới
       return;
     }
     inspect.receive(frame.id, message);
     comments.receive(frame.id, message);
+    violations.receive(frame.id, message);
     if (message.type === 'anchor-hit') onAnchorHit(frame.id, message);
     const box = ref.current?.getBoundingClientRect();
     const input = box && forwardedInput(message, (point) => frameToWindow({ left: box.left, top: box.top, width: box.width, frameWidth: frame.width }, point));
@@ -98,10 +104,18 @@ function LiveFrame({ frame, src, appTheme, origin, mode, inspect, comments, onRe
     [comments, frame.id, origin],
   );
 
-  // Đổi theme app không nạp lại iframe: báo cho runtime.
+  // Viền vi phạm hỏi runtime hộp của phần tử qua đường này.
+  useEffect(
+    () => violations.attach(frame.id, (message) => ref.current?.contentWindow?.postMessage(message, origin)),
+    [violations, frame.id, origin],
+  );
+
+  // Đổi theme app không nạp lại iframe: báo cho runtime, rồi hỏi lại hộp của phần tử vi phạm (bố cục có thể đổi theo theme).
   useEffect(() => {
-    if (ready) ref.current?.contentWindow?.postMessage(appMessage('set-theme', { theme: appTheme === 'dark' ? 'dark' : 'light' }), origin);
-  }, [appTheme, origin, ready]);
+    if (!ready) return;
+    ref.current?.contentWindow?.postMessage(appMessage('set-theme', { theme: appTheme === 'dark' ? 'dark' : 'light' }), origin);
+    violations.requery(frame.id);
+  }, [appTheme, origin, ready, violations, frame.id]);
 
   // Chế độ chỉ có tác dụng khi runtime đã sẵn sàng; runtime mới ready luôn nhận lại chế độ hiện tại.
   useEffect(() => {
@@ -152,7 +166,7 @@ function useShownImage(target: string | null, enabled: boolean, retry: number): 
   return { ...shown, onError };
 }
 
-const FrameSlot = memo(function FrameSlot({ frame, mode, level, snapshotTick, workspace, project, imageVersion, liveVersion, appTheme, origin, canvasMode, inspect, comments, onForward, onAnchorHit }: SlotProps) {
+const FrameSlot = memo(function FrameSlot({ frame, mode, level, snapshotTick, workspace, project, imageVersion, liveVersion, appTheme, origin, canvasMode, inspect, comments, violations, onForward, onAnchorHit }: SlotProps) {
   const wantLive = mode === 'live';
   const target = imageVersion === null ? null : snapshotUrl(workspace, project, frame.id, imageVersion, appTheme, level);
   const shown = useShownImage(target, mode !== 'placeholder', snapshotTick);
@@ -205,14 +219,14 @@ const FrameSlot = memo(function FrameSlot({ frame, mode, level, snapshotTick, wo
       {showImage && <img ref={image} src={shown.src ?? undefined} alt="" draggable={false} style={size} onError={shown.onError} />}
       {!hasImage && !wantLive && <div className="frame-slot--loading" style={{ position: 'absolute', inset: 0 }} />}
       {iframeOn && (
-        <LiveFrame frame={frame} src={frameUrl(origin, workspace, project, frame.file, appTheme, liveVersion)} appTheme={appTheme} origin={origin} mode={canvasMode} inspect={inspect} comments={comments} onReady={setLiveReady} onForward={onForward} onAnchorHit={onAnchorHit} />
+        <LiveFrame frame={frame} src={frameUrl(origin, workspace, project, frame.file, appTheme, liveVersion)} appTheme={appTheme} origin={origin} mode={canvasMode} inspect={inspect} comments={comments} violations={violations} onReady={setLiveReady} onForward={onForward} onAnchorHit={onAnchorHit} />
       )}
     </div>
   );
 });
 
 /** Nội dung của `world`: mọi frame ở toạ độ thế giới. Ngoài vùng nhìn chỉ có khung giữ chỗ (docs/04 mục 3.3). */
-export function FrameLayer({ workspace, project, frames, modes, level, imageVersions, snapshotTicks, liveVersions, appTheme, origin, mode, inspect, comments, onForward, onAnchorHit }: FrameLayerProps) {
+export function FrameLayer({ workspace, project, frames, modes, level, imageVersions, snapshotTicks, liveVersions, appTheme, origin, mode, inspect, comments, violations, onForward, onAnchorHit }: FrameLayerProps) {
   return (
     <>
       {frames.map((frame) => (
@@ -231,6 +245,7 @@ export function FrameLayer({ workspace, project, frames, modes, level, imageVers
           canvasMode={mode}
           inspect={inspect}
           comments={comments}
+          violations={violations}
           onForward={onForward}
           onAnchorHit={onAnchorHit}
         />
