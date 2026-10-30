@@ -50,3 +50,11 @@ export const ReviewFrameSchema = z.strictObject({
   notes: z.string().optional(),
 });
 export type ReviewFrame = z.infer<typeof ReviewFrameSchema>;
+
+export type ReviewScores = z.infer<typeof ReviewScoresSchema>;
+export type ReviewFix = z.infer<typeof ReviewFixSchema>;
+export type ReviewVerdict = ReviewFrame['verdict'];
+
+/** Verdict tính lại được (docs/05 mục 3): `PASS` khi mọi điểm ≥ 4 và không còn fix `blocker` ở trạng thái `open`; còn lại `REVISE`. */
+export const computeVerdict = (scores: ReviewScores, fixes: readonly Pick<ReviewFix, 'severity' | 'status'>[]): ReviewVerdict =>
+  Object.values(scores).every((score) => score >= 4) && !fixes.some((fix) => fix.severity === 'blocker' && fix.status === 'open') ? 'PASS' : 'REVISE';

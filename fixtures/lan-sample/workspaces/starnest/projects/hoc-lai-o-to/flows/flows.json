@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "flows": [
+    {
+      "id": "lam-quen",
+      "name": "Làm quen bài học",
+      "start": "S06",
+      "description": "Từ danh sách bài học tới chi tiết bài học"
+    }
+  ]
+}

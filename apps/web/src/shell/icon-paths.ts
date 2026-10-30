@@ -47,6 +47,11 @@ export const ICON_PATHS = {
   "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>",
   "help": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><path d=\"M12 17h.01\"/>",
   "cross": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M22 12h-4\"/><path d=\"M6 12H2\"/><path d=\"M12 6V2\"/><path d=\"M12 22v-4\"/>",
+  "git-compare": "<circle cx=\"18\" cy=\"18\" r=\"3\"/><circle cx=\"6\" cy=\"6\" r=\"3\"/><path d=\"M13 6h3a2 2 0 0 1 2 2v7\"/><path d=\"M11 18H8a2 2 0 0 1-2-2V9\"/>",
+  "bar-chart": "<path d=\"M18 20V10\"/><path d=\"M12 20V4\"/><path d=\"M6 20v-6\"/>",
+  "arrow-r": "<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>",
+  "arrows-lr": "<path d=\"m9 7-5 5 5 5\"/><path d=\"m15 7 5 5-5 5\"/>",
+  "chev-r": "<path d=\"m9 18 6-6-6-6\"/>",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

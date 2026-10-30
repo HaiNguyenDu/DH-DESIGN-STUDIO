@@ -96,6 +96,7 @@
   --color-error-soft: #FCEBEA;
   --color-on-status: #FFFFFF;
   --color-diff: #B8228F;
+  --color-diff-fill: #B8228F52;
   --color-pin: #F5B83D;
   --color-pin-border: #17171C;
   --color-on-pin: #17171C;
@@ -135,6 +136,7 @@
   --color-error-soft: #341A1C;
   --color-on-status: #0C0C0F;
   --color-diff: #FF66C4;
+  --color-diff-fill: #FF66C452;
   --color-pin: #F5B83D;
   --color-pin-border: #0C0C0F;
   --color-on-pin: #17171C;

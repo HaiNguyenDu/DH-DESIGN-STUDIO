@@ -193,3 +193,67 @@ Tester kiểm độc lập ngày 30/10/2026, trên cùng worktree và cùng proj
 Chỗ lệch tìm thấy, không có lỗi thật:
 - Ngày thi "12/12/2026" ở S03 và S03@mat-mang được gõ thẳng, dù fixtures có `user.examDate`. Đây không phải số quy định nên không vi phạm AC6. Gợi ý: dùng `data-fixture="user.examDate"` để dữ liệu chỉ nằm một chỗ.
 - glossary dùng "học mô phỏng" làm từ nên dùng. Điều này khớp với D2 trong decisions.md và không coi mô phỏng là phần thi, nên không lệch AC6.
+
+# Pilot M4: review, kiểm xuyên màn, Prototype (hoc-lai-o-to)
+
+Ngày chạy: 31/10/2026. Nhánh: `program/design-studio-1aib`, code M4 chưa commit.
+
+Kết quả: chạy được trọn vòng review và kiểm xuyên màn trên dữ liệu thật của pilot, cả khi server tắt (CLI cục bộ) lẫn khi server bật (CLI qua REST). Page Review, panel Review, trang tổng quan vòng và Prototype hiện đúng dữ liệu. **Chưa chạy trên điện thoại thật** (xem checklist cuối mục).
+
+## Môi trường
+
+- Chép `~/DesignStudio` sang `/tmp/srvtry/home` bằng `cp -R`, mọi lệnh chạy với `STUDIO_HOME=/tmp/srvtry/home`. Trước khi chép đã kiểm `~/DesignStudio` không có `server.json` (không có server thật đang chạy, nên CLI trên bản chép không thể gọi nhầm sang server thật). Sau pilot, `~/DesignStudio/workspaces/starnest/projects/hoc-lai-o-to` vẫn không có thư mục `reviews/`.
+- CLI: `node packages/cli/dist/bin.js …` (gọi tắt `studio`), sau `npx tsc -b` và `npm run build -w @studio/frame-runtime`.
+- Server cho phần giao diện: `startServer({ port: 4517, framePort: 4518, lan: { port: 4519, framePort: 4520 } })` từ `apps/server/dist/main.js`, chạy bằng `node --input-type=module -e …` (không dùng `e2e/support/serve.mjs` vì script đó xoá `STUDIO_HOME`). Web: `STUDIO_API_PORT=4517 STUDIO_WEB_PORT=5299 VITE_FRAME_PORT=4518 npm run dev -w @studio/web`. Cổng riêng để không đụng server thật hay bộ e2e.
+- Log lệnh: `/tmp/srvtry/logs/pilot-cli.log` (mọi lệnh, đầu ra JSON và mã thoát), `pilot-server.log`, `pilot-web.log`, `pilot-shots.log`. Ảnh chụp: `/tmp/srvtry/shots/`. Đều nằm ngoài repo, mất khi máy xoá `/tmp`.
+
+## Lệnh và kết quả
+
+| Lệnh | Chế độ | Mã thoát | Kết quả |
+|---|---|---|---|
+| `studio review start starnest/hoc-lai-o-to --frames S03,S07 --json` | cục bộ | 0 | Tạo `reviews/round-01/round.json`, `status: open`, `rules: []`, `closed: []`. S03 và S07 đã ở `in-review` từ pilot M3 nên không phải đổi trạng thái |
+| `studio review snapshot starnest/hoc-lai-o-to --json` | cục bộ | 0 | 4 ảnh (S03 `e0c9897dbe31`, S07 `3a6e4fc80d33` × sáng, tối), `source: cache` (lấy từ `.studio`, không phải vẽ lại), `errors: []` |
+| `studio review submit … --frame S07 --file /tmp/srvtry/review-S07.json --json` | cục bộ | 0 | File mẫu ghi verdict `PASS` nhưng `specUx` = 3 và một mục Nên sửa còn mở: core ghi `REVISE`, `verdictAdjusted: true` |
+| `studio review submit … --frame S03 --file /tmp/srvtry/review-S07.json --json` | cục bộ | 4 | `REVIEW_INVALID`, `issues: [{ path: "frame", … }]`; không ghi file (ca lỗi cố ý) |
+| `studio check starnest/hoc-lai-o-to --project-wide --json` | cục bộ | 0 | 1 finding C-XF-02 (Nên sửa), `counts {block 0, should 1, hint 0}`. Xem P17, P18 |
+| `studio check … --project-wide --json` | server | 0 | Như chạy cục bộ |
+| `studio review snapshot … --json` | server | 0 | Như chạy cục bộ |
+| `studio review start … --frames S03,S07,S07@het-gio,DS-colors --json` | server | 4 | `REVIEW_NOT_READY`: "DS-colors (không thuộc màn nào)"; không ghi file, vòng 1 vẫn mở (ca lỗi cố ý) |
+
+File review mẫu (`reviewer: "pilot-mau"`, ghi chú "File mẫu cho pilot M4, không phải review thật") chỉ để chạy thử lệnh, không phải đánh giá thiết kế thật. `GET /api/projects/starnest/hoc-lai-o-to/reviews` sau đó trả vòng 1 `open`, S03 `review: null`, S07 `REVISE` với 1 mục Nên sửa `open`, mỗi frame có một bộ ảnh chốt hai theme.
+
+## Giao diện (Playwright Chromium 1440 × 900, script inline, log ở `pilot-shots.log`)
+
+- Canvas mở được, không có lỗi console hay `pageerror`.
+- Page "Review v1": lưới S03 (Chưa chấm) và S07 (thẻ 8 ô, ô ĐT có cảnh báo 3, REVISE, "Còn mở: 0 / 1 / 0"). Bấm S07: tab Review hiện phiên bản `3a6e4fc80d33`, bảng 8 điểm, "Ngưỡng đạt: 4", reviewer `pilot-mau`, ghi chú, mục F1 `S07.timer` "Mở". Đúng với file vừa nộp.
+- "Tổng quan vòng": PASS 0, REVISE 1, Chưa chấm 1, mục sửa còn mở 1 (Nên sửa 1); thanh "Đúng đặc tả" 3,0 có cảnh báo, các tiêu chí khác 4,0; "Vòng này chưa chốt quy tắc chung"; Kiểm xuyên màn C-XF-02 có 1 lỗi kèm `S03.examMinutes` và ba frame; Màn REVISE: "S07 · Làm bài thi, thấp nhất 3 ở Đúng đặc tả, còn mở 1".
+- Prototype: mở `?frame=S03`, nhấn `P`: lớp phủ khung thiết bị 83%. Chạm `data-nav` đầu tiên của S03 (`S07`) thì sang "S07 · Làm bài thi"; canvas phía sau không còn viền chọn.
+- Ảnh đã xem bằng cách chép tạm vào worktree rồi xoá (P20).
+
+## Chỗ vướng (M4)
+
+| Mã | Mô tả | Lệnh hoặc mục | Mức độ | Đề xuất | Trạng thái |
+|---|---|---|---|---|---|
+| P16 | `review start --frames S03,S07` chỉ đưa đúng hai frame index vào vòng; state `S03@mat-mang`, `S07@het-gio` không tự vào, nên `snapshot` cũng không chốt ảnh của state. Muốn review state phải liệt kê từng frame. | `studio review start`; docs/04 mục 6 | Nên sửa | Thêm `--screens S03,S07` (mở rộng ra mọi state) hoặc ghi rõ trong skill rằng phải liệt kê state. | Chỉ ghi |
+| P17 | C-XF-02 so theo `data-role` nên Tag biến thể nhấn (`c-chip--accent`, `S03.examMinutes`, nền xanh) bị báo lệch màu với Tag thường (`S03.streak`, `S07.topic`). Đúng câu chữ docs/05 mục 1.8, nhưng hợp đồng chưa có cách khai biến thể có chủ ý. | `studio check --project-wide`; docs/03 mục 2, docs/05 mục 1.8 | Nên sửa (hợp đồng) | Cho `data-role` có hậu tố biến thể (`Tag/accent`) hoặc thêm `data-variant`, và C-XF-02 so theo cặp (role, biến thể). | Chỉ ghi |
+| P18 | Thông báo C-XF-02 khó đọc: "màu nền A ở S03, S03@mat-mang, khác B ở S03, S03@mat-mang, S07". S03 nằm ở cả hai nhóm vì gom theo frame chứ không theo node. | `packages/checks/src/rules/xf.ts` | Gợi ý | Ghi node của từng nhóm (`S03.examMinutes` và `S03.streak`, `S07.topic`). | Chỉ ghi |
+| P19 | Frame Design System bị từ chối với `REVIEW_NOT_READY` ("không thuộc màn nào"), cùng mã với màn chưa `in-review`. Agent đọc mã sẽ tưởng phải đổi trạng thái. | `studio review start` | Gợi ý | Mã riêng (ví dụ `FRAME_NOT_REVIEWABLE`) hoặc ghi vào docs/04 mục 6. | Chỉ ghi |
+| P20 | Phiên agent headless vẫn không đọc được ảnh ngoài thư mục làm việc (giống P14), và công cụ Write không ghi được vào `/tmp`. | Chụp màn pilot | Gợi ý (môi trường) | Như P14. Lần này chép ảnh vào một thư mục tạm trong worktree, xem, rồi xoá; file review mẫu ghi bằng `node -e`. | Đã vòng qua |
+| P21 | Ở 1440 px, thanh trên cắt chữ: breadcrumb "Học lái ô", ô chọn page "Review v" và "Tổng qu". | Canvas, page Review | Gợi ý | Rút breadcrumb trước khi cắt ô chọn page, hoặc cho ô chọn page rộng theo nội dung. | Chỉ ghi |
+
+Không gặp chỗ Chặn nào, nên không sửa mã vì pilot.
+
+## Checklist thử trên điện thoại thật (CHƯA CHẠY TRÊN MÁY THẬT)
+
+Mọi mục dưới đây **chưa chạy trên máy thật**. E2E chỉ giả lập điện thoại bằng Chromium và WebKit của Playwright (390 × 844 và 412 × 915, `isMobile`, `hasTouch`) trên IP LAN của chính Mac này. Cách làm của bản hiện tại (sau vòng sửa review 1): token chỉ nằm trong query ở lần mở đầu (`/m/<ws>/<p>?t=`), server đổi sang cookie phiên `HttpOnly; SameSite=Lax; Path=/` rồi 303 bỏ `t`; mọi request sau (cả iframe cổng frame và WS) dùng cookie; WS LAN `/api/lan/events` đẩy `frame.changed` và `lan.closed`.
+
+Chuẩn bị: Mac và điện thoại cùng một Wi-Fi (không dùng mạng khách có cách ly client), server Studio chạy bằng `npm run dev:server`, mở project trên canvas, bấm Chia sẻ → Bật xem qua LAN, ghi lại IP trong link.
+
+1. **Firewall macOS.** Cài đặt hệ thống → Mạng → Tường lửa đang bật: lần bật LAN đầu tiên, macOS có hỏi "Cho phép kết nối đến" cho `node` không. Thử cả hai: Cho phép (điện thoại mở được) và Từ chối (điện thoại báo không kết nối, Studio phải vẫn chạy bình thường trên 127.0.0.1). Ghi lại khi "Chặn mọi kết nối đến" đang bật thì có cách nào ngoài tắt tường lửa.
+2. **Safari iOS, quét QR.** Mở bằng Camera → link mở trong Safari, hiện S01 (hoặc `start` của luồng đầu). Chạm `data-nav` chuyển màn, ← lùi, nút về màn đầu, đổi theme app Sáng/Tối. Ghi phiên bản iOS.
+3. **Cookie trên Safari iOS và Chrome Android.** Mở link: thanh địa chỉ phải còn `/m/<ws>/<p>` không có `?t=`, lịch sử trình duyệt không lưu token. Cookie của cổng 4317 phải tới iframe cổng 4318 (frame hiện được) trên Safari iOS (ITP) và Chrome Android. Thử thêm Safari chế độ Riêng tư và khi "Chặn mọi cookie" bật: ghi lại trang báo gì (dự kiến: "Link không hợp lệ", vì không giữ được cookie).
+4. **ws:// và khoá màn hình.** Mở prototype, khoá máy 1 phút, mở lại: trang phải vẫn ở màn đang xem, WS tự nối lại (sửa một file trên Mac thì điện thoại tự cập nhật). Tắt LAN trên Mac khi điện thoại đang mở: trang chuyển ngay sang "Link xem qua LAN đã hết hạn" (`lan.closed`). Tắt khi điện thoại đang khoá, mở lại: trang chuyển sang hết hạn khi hiện lại (`visibilitychange`).
+5. **Chrome Android, mở link dán tay.** Như mục 2, thêm nút Back của hệ thống: ghi lại nó lùi màn hay rời trang (shell điện thoại hiện không ghi lịch sử màn vào `history`).
+6. **Hết hạn và token sai.** Bật lại LAN trên Mac (cấp token mới): link cũ trên điện thoại ra "hết hạn". Sửa một ký tự của token: ra "Link không hợp lệ" và mã `LAN_TOKEN_INVALID`.
+7. **Sửa file khi điện thoại đang xem.** Sửa `screens/<màn đang xem>/index.html`: điện thoại tự nạp lại frame trong khoảng 1–2 s và vẫn ở màn đó, nút Lùi giữ lịch sử.
+8. **Mạng có VPN hoặc Docker/OrbStack.** Bật VPN trên Mac rồi bật LAN: link phải dùng IP Wi-Fi (`en0`), không dùng IP `utun` hay `bridge`.

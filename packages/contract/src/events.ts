@@ -14,6 +14,8 @@ export interface ServerEventMap {
   'frame.error': { project: string; id: string; version: string | null; theme: string } & Pick<RenderErrorRecord, 'code' | 'file' | 'message'>;
   'comment.created': { project: string; id: string };
   'comment.updated': { project: string; id: string };
+  /** Có file trong `reviews/round-NN/` đổi (kể cả ảnh chốt). */
+  'review.updated': { project: string; round: number };
   'server.busy': { queue: number };
 }
 export type ServerEventName = keyof ServerEventMap;

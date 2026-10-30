@@ -21,6 +21,17 @@ import { useInspectKeys } from '../inspect/useInspect.js';
 import type { PaletteItem } from '../palette/filter.js';
 import { usePaletteItems } from '../palette/PaletteProvider.js';
 import { useWorkspaces } from '../pages/useHomeData.js';
+import { PrototypeOverlay } from '../prototype/PrototypeOverlay.js';
+import { resolveStart } from '../prototype/navigation.js';
+import { usePrototype } from '../prototype/usePrototype.js';
+import { CompareOverlay } from '../review/CompareOverlay.js';
+import { compareVersions } from '../review/compare.js';
+import { ReviewLayerTree, ReviewPage } from '../review/ReviewPage.js';
+import { ReviewOverview } from '../review/ReviewOverview.js';
+import { frameName } from '../review/parts.js';
+import { ReviewPanel } from '../review/ReviewPanel.js';
+import { overviewPageId, parseReviewPage, reviewPageId } from '../review/summary.js';
+import { useReviews } from '../review/useReviews.js';
 import { homePath, navigate, projectPath } from '../router.js';
 import { ConnectionBar } from '../shell/ConnectionBar.js';
 import { Icon } from '../shell/Icon.js';
@@ -33,7 +44,7 @@ import { cameraFromView, parseDeepLink, serializeDeepLink, viewOf } from './deep
 import { describeFrames } from './frame-info.js';
 import { frameOrigin } from './frame-origin.js';
 import { InfoPanel, type RightTab } from './InfoPanel.js';
-import { LayerPanel } from './LayerPanel.js';
+import { LayerPanel, PAGE_LABEL, type PageEntry } from './LayerPanel.js';
 import { BlockedNotice, StatusControl, StatusError } from './StatusControl.js';
 import { escapeAction, modeForKey, type CanvasMode } from './modes.js';
 import type { FlashEntry } from './OverlayLayer.js';
@@ -57,7 +68,7 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   const canvas = load.state === 'ready' ? load.canvas : null;
   const appTheme = appThemeChoice ?? canvas?.theme ?? 'light';
 
-  const [pageId, setPageId] = useState<'design' | 'system'>('design');
+  const [pageId, setPageId] = useState<string>('design');
   const [selectedId, setSelectedId] = useState<string | null>(link.frame ?? null);
   const [panelsHidden, setPanelsHidden] = useState(false);
   const [minimapVisible, setMinimapVisible] = useState(true);
@@ -99,14 +110,44 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   const [onlyBlock, setOnlyBlock] = useState(false);
   const openComments = commentsState.comments.filter((comment) => comment.status === 'open').length;
 
-  const page = canvas?.pages.find((candidate) => candidate.id === pageId) ?? canvas?.pages[0];
+  // Page Review (lưới frame của một vòng) và Tổng quan vòng không dùng canvas: `page` chỉ là page thiết kế.
+  const reviewView = parseReviewPage(pageId);
+  const page = reviewView ? undefined : (canvas?.pages.find((candidate) => candidate.id === pageId) ?? canvas?.pages[0]);
   const frames = useMemo(() => describeFrames(page?.frames ?? []), [page]);
   const sections = page?.sections ?? [];
-  const selected = frames.find((frame) => frame.id === selectedId) ?? null;
+  const allFrames = useMemo(() => (canvas?.pages ?? []).flatMap((candidate) => describeFrames(candidate.frames)), [canvas]);
+  const selected = (reviewView ? allFrames : frames).find((frame) => frame.id === selectedId) ?? null;
   const activeRow = openCheck ? findRow(checksState, openCheck.frame, openCheck.key) : null;
   const activeViolation = tab === 'check' && activeRow && (selectedId === null || selectedId === activeRow.frame) ? { frame: activeRow.frame, finding: activeRow.finding } : null;
   const loading = load.state === 'loading';
   const totalFrames = canvas?.pages.reduce((sum, candidate) => sum + candidate.frames.length, 0) ?? 0;
+  const reviews = useReviews(workspace, project);
+  const rounds = reviews.state === 'ready' ? reviews.data.rounds : [];
+  const latestRound = rounds.at(-1) ?? null;
+  const viewedRound = reviewView ? (rounds.find((round) => round.round === reviewView.round) ?? null) : null;
+  const frameById = useMemo(() => new Map(allFrames.map((frame) => [frame.id, frame])), [allFrames]);
+  // Page của từng vòng; chưa có vòng nào thì một page "Review v1" ở trạng thái rỗng. Tổng quan vòng nằm dưới page của vòng đang xem (mặc định vòng mới nhất).
+  const pageEntries = useMemo<PageEntry[]>(() => {
+    const design = (canvas?.pages ?? [{ id: 'design' as const }]).map((candidate) => ({ id: candidate.id, label: PAGE_LABEL[candidate.id] }));
+    if (reviews.state !== 'ready') return design;
+    if (rounds.length === 0) return [...design, { id: reviewPageId(1), label: vi.review.pageName(1) }];
+    const active = reviewView?.round ?? rounds.at(-1)?.round;
+    return [
+      ...design,
+      ...rounds.flatMap((round): PageEntry[] => [
+        { id: reviewPageId(round.round), label: vi.review.pageName(round.round) },
+        ...(round.round === active ? [{ id: overviewPageId(round.round), label: vi.review.overviewPage, icon: 'bar-chart', level: 2 } satisfies PageEntry] : []),
+      ]),
+    ];
+  }, [canvas, reviews.state, rounds, reviewView?.round]);
+  // Tab Review: trên page Review là vòng đang xem; trên canvas là vòng mới nhất, chỉ khi frame đang chọn có trong vòng đó.
+  const reviewRound = reviewView ? viewedRound : latestRound;
+  const reviewItem = reviewRound && selectedId ? (reviewRound.frames.find((item) => item.frame === selectedId) ?? null) : null;
+  const reviewName = selectedId ? frameName(selectedId, selected ?? undefined) : '';
+  // So sánh phiên bản: ảnh chốt của các vòng và phiên bản hiện tại của frame đang chọn; cần ít nhất hai bản.
+  const [compareOpen, setCompareOpen] = useState(false);
+  const compareCurrent = selectedId ? (liveVersions[selectedId] ?? frameById.get(selectedId)?.version ?? undefined) : undefined;
+  const compareOptions = useMemo(() => (selectedId ? compareVersions(rounds, selectedId, compareCurrent) : []), [rounds, selectedId, compareCurrent]);
   const workspaceName = (workspaces.state === 'ready' ? workspaces.data.find((item) => item.slug === workspace)?.name : undefined) ?? workspace;
 
   // Frame tải mới thì bỏ phiên bản cũ đã ghi đè (theo canvas mới nhất, trừ khi server đã báo phiên bản mới hơn).
@@ -222,6 +263,26 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   }, []);
 
   useInspectKeys(inspect, mode === 'inspect');
+  // Mở page Review hay Tổng quan vòng thì panel phải mở tab Review.
+  const onReviewPage = reviewView !== null;
+  useEffect(() => {
+    if (onReviewPage) setTab('review');
+  }, [onReviewPage]);
+  const selectReviewFrame = useCallback(
+    (id: string) => {
+      select(id);
+      setTab('review');
+    },
+    [select],
+  );
+  const openRoundFrame = useCallback(
+    (round: number, id: string) => {
+      setPageId(reviewPageId(round));
+      selectReviewFrame(id);
+    },
+    [selectReviewFrame],
+  );
+
   // Vào chế độ Inspect hoặc Góp ý thì panel phải mở tab của chế độ đó; rời Góp ý thì bỏ ô soạn đang mở.
   useEffect(() => {
     if (mode === 'inspect') setTab('inspect');
@@ -229,9 +290,30 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
     else setDraft(null);
   }, [mode]);
 
-  const allFrames = useMemo(() => (canvas?.pages ?? []).flatMap((candidate) => describeFrames(candidate.frames)), [canvas]);
   const openRef = useRef(openId);
   openRef.current = openId;
+
+  // Prototype toàn cửa sổ: màn bắt đầu là frame đang chọn, không có thì `start` của luồng đầu, không có nữa thì frame đầu.
+  const proto = usePrototype(handle, selectedId, select);
+  const frameIds = useMemo(() => allFrames.map((frame) => frame.id), [allFrames]);
+  const openPrototype = useCallback(
+    (opener: HTMLElement | null, flowStart?: string) => {
+      const start = flowStart ?? resolveStart({ selected: selectedRef.current, frameIds, flows: canvas?.flows });
+      if (start) proto.open(start, opener);
+    },
+    [frameIds, canvas, proto.open],
+  );
+  // Lớp phủ Prototype hay So sánh đang mở: canvas phía sau không vẽ viền chọn (C6), vùng chọn vẫn giữ để khôi phục khi đóng.
+  const overlayOpen = proto.start !== null || compareOpen;
+  const openPrototypeKey = useRef(() => openPrototype(null));
+  openPrototypeKey.current = () => openPrototype(null);
+  const openOnCanvas = useCallback(
+    (id: string) => {
+      proto.dismiss();
+      selectAndFit(id);
+    },
+    [proto.dismiss, selectAndFit],
+  );
 
   // Ẩn popover thread: trả focus về ghim của thread (ghim đang ẩn thì về canvas).
   const hideThread = useCallback(() => {
@@ -402,7 +484,7 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
     [liveVersions, frames, workspace, project, appTheme, snapshotTicks],
   );
 
-  // Phím tắt của trang: ⌘\ ẩn/hiện panel, ⌘F lọc layer, M minimap, V/I/C chế độ.
+  // Phím tắt của trang: ⌘\ ẩn/hiện panel, ⌘F lọc layer, M minimap, V/I/C chế độ, P chạy thử.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
@@ -417,6 +499,8 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         filterRef.current?.focus();
       } else if (!mod && !typing && event.code === 'KeyM') {
         setMinimapVisible((visible) => !visible);
+      } else if (!mod && !typing && !event.altKey && !event.shiftKey && !event.repeat && event.code === 'KeyP') {
+        openPrototypeKey.current();
       } else if (nextMode) {
         setMode(nextMode);
       }
@@ -438,13 +522,21 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
       { id: 'cmd-fit-all', group: 'commands', name: vi.canvas.zoomFitAll, keys: '⇧1', run: () => onZoom('all') },
       { id: 'cmd-fit-selection', group: 'commands', name: vi.canvas.zoomFitSelection, keys: '⇧2', run: () => onZoom('selection') },
       { id: 'cmd-zoom-100', group: 'commands', name: vi.canvas.zoomReset, keys: '⇧0', run: () => onZoom('100') },
+      ...(frameIds.length === 0
+        ? []
+        : [
+            { id: 'cmd-prototype', group: 'commands', name: vi.prototype.run, keys: 'P', run: () => openPrototype(null) } satisfies PaletteItem,
+            ...(canvas?.flows ?? [])
+              .filter((flow) => frameIds.includes(flow.start))
+              .map((flow): PaletteItem => ({ id: `cmd-prototype-${flow.id}`, group: 'commands', name: vi.prototype.runFlow(flow.name), run: () => openPrototype(null, flow.start) })),
+          ]),
       { id: 'cmd-app-theme', group: 'commands', name: vi.palette.toggleAppTheme, run: toggleAppTheme },
       { id: 'cmd-studio-theme', group: 'commands', name: vi.palette.toggleStudioTheme, run: studioTheme.toggle },
       { id: 'cmd-panels', group: 'commands', name: vi.palette.togglePanels, keys: '⌘\\', run: () => setPanelsHidden((hidden) => !hidden) },
       { id: 'cmd-home', group: 'commands', name: vi.palette.goHome, run: () => navigate(homePath(workspace)) },
       ...projects.filter((item) => !item.unreadable && item.slug !== project).map((item): PaletteItem => ({ id: `project-${item.slug}`, group: 'projects', name: item.name, meta: workspaceName, run: () => navigate(projectPath(workspace, item.slug)) })),
     ];
-  }, [canvas, projects, selectAndFit, onZoom, toggleAppTheme, studioTheme.toggle, workspace, project, workspaceName]);
+  }, [canvas, projects, selectAndFit, onZoom, toggleAppTheme, studioTheme.toggle, workspace, project, workspaceName, frameIds, openPrototype]);
   usePaletteItems(paletteItems);
 
   if (load.state === 'error' && load.status === 404) {
@@ -464,14 +556,17 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
   }
 
   const command = vi.canvas.onboardCommand(canvas?.name ?? project);
+  const inReview = allFrames.filter((frame) => frame.kind === 'screen' && frame.status === 'in-review').map((frame) => frame.id);
+  const startCommand = vi.review.startCommand(ref, inReview.length > 0 ? inReview.join(',') : vi.review.framesPlaceholder);
   return (
     <div className={`shell-canvas${panelsHidden ? ' hide-panels' : ''}`} data-testid="canvas-shell">
       <CanvasTopbar
         workspace={workspace}
+        project={project}
         workspaceName={workspaceName}
         projectName={canvas?.name ?? project}
-        pages={canvas?.pages ?? [{ id: 'design' }]}
-        pageId={page?.id ?? pageId}
+        pages={pageEntries}
+        pageId={reviewView ? pageId : (page?.id ?? pageId)}
         onPage={setPageId}
         mode={mode}
         onMode={setMode}
@@ -480,11 +575,13 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         themes={canvas?.themes ?? []}
         appTheme={appTheme}
         onAppTheme={setAppThemeChoice}
+        onPrototype={openPrototype}
+        prototypeDisabled={frameIds.length === 0}
       />
       <ConnectionBar />
       <LayerPanel
-        pages={canvas?.pages ?? [{ id: 'design' }]}
-        pageId={page?.id ?? pageId}
+        pages={pageEntries}
+        pageId={reviewView ? pageId : (page?.id ?? pageId)}
         onPage={setPageId}
         loading={loading}
         sections={sections}
@@ -496,58 +593,75 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         onFilter={setFilter}
         filterRef={filterRef}
         hidden={panelsHidden}
+        layers={reviewView ? <ReviewLayerTree round={viewedRound} frames={frameById} selectedId={selectedId} onSelect={selectReviewFrame} filter={filter} /> : undefined}
       />
-      <CanvasView
-        key={page?.id ?? 'loading'}
-        ref={handle}
-        workspace={workspace}
-        project={project}
-        sections={sections}
-        frames={frames}
-        selectedId={selectedId}
-        appTheme={appTheme}
-        origin={origin}
-        imageVersions={imageVersions}
-        snapshotTicks={snapshotTicks}
-        liveVersions={liveVersions}
-        flashes={flashes}
-        minimapVisible={minimapVisible}
-        mode={mode}
-        inspect={inspect}
-        comments={comments}
-        checks={checks}
-        violations={violations}
-        activeViolation={activeViolation}
-        commentLayer={{ workspace, project, statusFilter: commentFilter.status, openId, draft, onOpen: openThread, onHide: hideThread, onCancelDraft: cancelDraft, onSend: sendDraft }}
-        onAnchorHit={onAnchorHit}
-        initialCamera={initialCamera}
-        onSelect={select}
-        onSettle={onSettle}
-        onEscape={onEscape}
-      >
-        {loading && (
-          <div className="canvas__world" aria-hidden="true">
-            {[0, 1, 2, 3, 4, 5].map((index) => (
-              <div key={index} className="frame-slot frame-slot--loading" style={{ left: 64 + index * 532, top: 120, width: 412, height: 915 }}>
-                <span className="skeleton" style={{ position: 'absolute', inset: 0 }} />
-              </div>
-            ))}
-          </div>
-        )}
-        {canvas && totalFrames === 0 && (
-          <div className="canvas-onboard">
-            <div className="empty empty--card">
-              <span className="empty__icon"><Icon name="frame" size={20} /></span>
-              <h2 className="empty__title">{vi.canvas.onboardTitle}</h2>
-              <ol className="empty__steps">{vi.canvas.onboardSteps.map((step) => <li key={step}>{step}</li>)}</ol>
-              <div className="command">
-                <span className="command__text">{command}</span>
-                <CopyButton text={command} label={vi.canvas.copy} doneLabel={vi.canvas.copied} withText />
+      {reviewView && viewedRound && reviewView.overview ? (
+        <ReviewOverview workspace={workspace} project={project} round={viewedRound} frames={frameById} onOpenFrame={(id) => openRoundFrame(viewedRound.round, id)} />
+      ) : reviewView ? (
+        <ReviewPage
+          workspace={workspace}
+          project={project}
+          round={viewedRound}
+          loading={reviews.state === 'loading'}
+          frames={frameById}
+          appTheme={appTheme}
+          selectedId={overlayOpen ? null : selectedId}
+          onSelect={selectReviewFrame}
+          startCommand={startCommand}
+        />
+      ) : (
+        <CanvasView
+          key={page?.id ?? 'loading'}
+          ref={handle}
+          workspace={workspace}
+          project={project}
+          sections={sections}
+          frames={frames}
+          selectedId={overlayOpen ? null : selectedId}
+          appTheme={appTheme}
+          origin={origin}
+          imageVersions={imageVersions}
+          snapshotTicks={snapshotTicks}
+          liveVersions={liveVersions}
+          flashes={flashes}
+          minimapVisible={minimapVisible}
+          mode={mode}
+          inspect={inspect}
+          comments={comments}
+          checks={checks}
+          violations={violations}
+          activeViolation={activeViolation}
+          commentLayer={{ workspace, project, statusFilter: commentFilter.status, openId, draft, onOpen: openThread, onHide: hideThread, onCancelDraft: cancelDraft, onSend: sendDraft }}
+          onAnchorHit={onAnchorHit}
+          initialCamera={initialCamera}
+          onSelect={select}
+          onSettle={onSettle}
+          onEscape={onEscape}
+        >
+          {loading && (
+            <div className="canvas__world" aria-hidden="true">
+              {[0, 1, 2, 3, 4, 5].map((index) => (
+                <div key={index} className="frame-slot frame-slot--loading" style={{ left: 64 + index * 532, top: 120, width: 412, height: 915 }}>
+                  <span className="skeleton" style={{ position: 'absolute', inset: 0 }} />
+                </div>
+              ))}
+            </div>
+          )}
+          {canvas && totalFrames === 0 && (
+            <div className="canvas-onboard">
+              <div className="empty empty--card">
+                <span className="empty__icon"><Icon name="frame" size={20} /></span>
+                <h2 className="empty__title">{vi.canvas.onboardTitle}</h2>
+                <ol className="empty__steps">{vi.canvas.onboardSteps.map((step) => <li key={step}>{step}</li>)}</ol>
+                <div className="command">
+                  <span className="command__text">{command}</span>
+                  <CopyButton text={command} label={vi.canvas.copy} doneLabel={vi.canvas.copied} withText />
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </CanvasView>
+          )}
+        </CanvasView>
+      )}
       {waiver && <WaiverDialog workspace={workspace} project={project} target={waiver} onClose={() => setWaiver(null)} onDone={onWaived} />}
       <InfoPanel
         tab={tab}
@@ -557,6 +671,8 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
         openComments={openComments}
         check={<CheckPanel state={checksState} workspace={workspace} project={project} projectName={canvas?.name ?? project} frame={selected} frames={allFrames} openKey={openCheck?.key ?? null} onOpen={(row) => void openCheckRow(row)} onRerun={rerunChecks} onWaive={(row) => setWaiver(targetOfRow(row))} onlyBlock={onlyBlock} onShowAll={() => setOnlyBlock(false)} />}
         blocking={blockTotal(checksState, selected ? [selected.id] : undefined)}
+        review={reviewView || reviewItem ? <ReviewPanel round={reviewRound?.round ?? null} item={reviewItem} name={reviewName} onCompare={compareOptions.length > 1 ? () => setCompareOpen(true) : undefined} /> : null}
+        reviewFirst={reviewView !== null}
         statusControl={screenStatus ? <StatusControl status={screenStatus} busy={statusBusy} onSelect={(next) => void changeStatus(next)} /> : null}
         statusNotice={
           selectedBlocked ? (
@@ -566,6 +682,22 @@ export function CanvasPage({ workspace, project, search }: { workspace: string; 
           ) : null
         }
         frame={selected} sectionName={sections.find((section) => section.id === selected?.section)?.name} errors={canvas?.errors ?? []} hidden={panelsHidden} />
+      {proto.start !== null && (
+        <PrototypeOverlay workspace={workspace} project={project} origin={origin} appTheme={appTheme} frames={allFrames} liveVersions={liveVersions} start={proto.start} onClose={proto.close} onOpenOnCanvas={openOnCanvas} />
+      )}
+      {compareOpen && selectedId && (
+        <CompareOverlay
+          workspace={workspace}
+          project={project}
+          frameId={selectedId}
+          frame={frameById.get(selectedId)}
+          options={compareOptions}
+          current={compareCurrent}
+          themes={canvas?.themes ?? []}
+          appTheme={appTheme}
+          onClose={() => setCompareOpen(false)}
+        />
+      )}
     </div>
   );
 }

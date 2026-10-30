@@ -1,4 +1,4 @@
-import type { CheckFinding, Fixtures, Glossary, Project, Screen, Sources, TokensContrast } from '@studio/contract';
+import type { CheckFinding, Fixtures, Flows, FrameFacts, Glossary, Project, ProjectFinding, Screen, Sources, TokensContrast } from '@studio/contract';
 import type { Page } from 'playwright';
 import type { DeviceSpec } from './devices.js';
 
@@ -86,4 +86,23 @@ export interface CheckRule {
   /** Kết quả đổi theo theme: chạy ở mọi theme. Luật còn lại chỉ chạy ở theme đầu của project. */
   colorDependent: boolean;
   run(page: Page, ctx: CheckContext): Promise<RawFinding[]>;
+}
+
+/** Ngữ cảnh của luật xuyên màn: số đo của mọi frame màn hình ở theme đầu, theo thứ tự frame của project. */
+export interface ProjectCheckContext {
+  /** Mã mọi frame màn hình (`S07`, `S07@het-gio`), kể cả frame không lấy được số đo. */
+  frames: readonly string[];
+  facts: readonly FrameFacts[];
+  /** `flows/flows.json`; thiếu hoặc không hợp lệ thì `undefined`. */
+  flows: Flows | undefined;
+}
+
+/** Vi phạm do luật xuyên màn trả về. `runProjectWideChecks` điền `rule`, `severity`. */
+export type RawProjectFinding = Omit<ProjectFinding, 'rule' | 'severity'>;
+
+/** Luật xuyên màn (docs/05 mục 1.8): so số đo giữa các frame, không cần page. */
+export interface ProjectRule {
+  id: string;
+  severity: ProjectFinding['severity'];
+  run(ctx: ProjectCheckContext): RawProjectFinding[];
 }

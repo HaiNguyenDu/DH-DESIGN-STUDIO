@@ -1,7 +1,7 @@
-import type { Command } from 'commander';
+import { Option, type Command } from 'commander';
 import type { CheckCounts, RenderErrorRecord, WaivedFinding } from '@studio/contract';
 import { parseProjectRef, withJson, type ProjectRef } from '../args.js';
-import { openBackend } from '../backend/index.js';
+import { openBackend, type ProjectBackend } from '../backend/index.js';
 import { CliError, EXIT_BLOCKED } from '../errors.js';
 import type { CommandContext } from '../io.js';
 import { resolveTargets } from './targets.js';
@@ -16,9 +16,11 @@ export function registerCheck(program: Command, ctx: CommandContext): void {
     .argument('<ref>', '<workspace>/<project>', parseProjectRef)
     .option('--frame <id>', 'Chỉ kiểm một frame, ví dụ S07 hoặc S07@het-gio')
     .option('--theme <name>', 'Chỉ kiểm một theme')
-    .action(async (ref: ProjectRef, options: { frame?: string; theme?: string }) => {
+    .addOption(new Option('--project-wide', 'Kiểm xuyên màn C-XF-01 đến C-XF-04 trên mọi frame, ở theme đầu').conflicts(['frame', 'theme']))
+    .action(async (ref: ProjectRef, options: { frame?: string; theme?: string; projectWide?: boolean }) => {
       const backend = await openBackend(ctx, ref);
       try {
+        if (options.projectWide) return await checkProjectWide(backend, ctx);
         const target = await resolveTargets(backend, options);
         const runs = await Promise.all(
           target.frames.flatMap((frame) => target.themes.map(async (theme) => ({ frame, theme, outcome: await backend.check(frame, theme) }))),
@@ -47,4 +49,14 @@ export function registerCheck(program: Command, ctx: CommandContext): void {
         await backend.close();
       }
     });
+}
+
+/** In `{ project, findings, counts }` như `studio check`; mã 2 khi có C-XF-01 (mức Chặn) hoặc có frame không đo được. */
+async function checkProjectWide(backend: ProjectBackend, ctx: CommandContext): Promise<void> {
+  const { project, findings, counts, errors } = await backend.checkProjectWide();
+  ctx.print({ project, findings, counts, ...(errors && { errors }) });
+  if (counts.block > 0 || errors) {
+    const message = [counts.block > 0 && `Còn ${counts.block} lỗi Chặn xuyên màn`, errors && `${errors.length} frame không đo được`].filter(Boolean).join(', ');
+    throw new CliError('CHECK_BLOCKED', message, EXIT_BLOCKED, { counts });
+  }
 }

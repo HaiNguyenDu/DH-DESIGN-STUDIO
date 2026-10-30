@@ -262,6 +262,107 @@ describe('Chế độ Góp ý', () => {
   });
 });
 
+describe('AC15: chế độ Prototype', () => {
+  const hotspotsOf = (received: Received) => received.data.hotspots as Array<{ rect: Rect; radius: number; target: string; transition: string; node: string; label: string }>;
+  const clicked = () => frame.evaluate(() => (window as unknown as { clicked?: boolean }).clicked);
+
+  it('vào Prototype thì gửi hotspots: rect trong toạ độ frame, radius, target, node, nhãn', async () => {
+    const received = await after('hotspots', () => post('set-mode', { mode: 'prototype' }));
+    expect(received.data.mode).toBe('prototype');
+    expect(hotspotsOf(received)).toEqual([{ rect: await rectOf('.cta'), radius: 8, target: 'S2', transition: 'slide', node: 'S1.cta', label: 'Tiếp tục' }]);
+  });
+
+  it('bấm [data-nav] gửi nav {target, node, transition} và chặn click thật của trang', async () => {
+    await post('set-mode', { mode: 'prototype' });
+    const nav = await after('nav', () => page.mouse.click(60, 30));
+    expect(nav.data).toMatchObject({ target: 'S2', node: 'S1.cta', transition: 'slide', mode: 'prototype' });
+    expect(await clicked()).toBeUndefined();
+  });
+
+  it('data-nav-transition hợp lệ được chuyển về, giá trị lạ thì về slide', async () => {
+    await post('set-mode', { mode: 'prototype' });
+    await frame.evaluate(() => document.querySelector('.cta')!.setAttribute('data-nav-transition', 'fade'));
+    expect((await after('nav', () => page.mouse.click(60, 30))).data.transition).toBe('fade');
+    await frame.evaluate(() => document.querySelector('.cta')!.setAttribute('data-nav-transition', 'xoay'));
+    expect((await after('nav', () => page.mouse.click(60, 30))).data.transition).toBe('slide');
+  });
+
+  it('bấm vùng chết gửi dead-click kèm điểm bấm và danh sách hotspot', async () => {
+    await post('set-mode', { mode: 'prototype' });
+    const dead = await after('dead-click', () => page.mouse.click(400, 400));
+    expect(dead.data.point).toEqual({ x: 400, y: 400 });
+    expect(hotspotsOf(dead).map((hotspot) => hotspot.target)).toEqual(['S2']);
+    expect(await clicked()).toBeUndefined();
+  });
+
+  const hintOf = (selector: string) => frame.evaluate((css) => {
+    const element = document.querySelector(css)!;
+    const style = getComputedStyle(element);
+    return { hint: element.getAttribute('data-studio-hint'), color: style.outlineColor, width: style.outlineWidth, offset: style.outlineOffset };
+  }, selector);
+
+  it('bấm vùng chết loé viền accent 2 px nới 2 px quanh [data-nav] trong 400 ms rồi tắt', async () => {
+    await post('set-mode', { mode: 'prototype', accent: '#2F6BFF' });
+    await after('dead-click', () => page.mouse.click(400, 400));
+    expect(await hintOf('.cta')).toEqual({ hint: 'out', color: 'rgb(47, 107, 255)', width: '2px', offset: '2px' });
+    await page.waitForTimeout(250);
+    expect((await hintOf('.cta')).hint).toBe('out');
+    await page.waitForTimeout(300);
+    expect((await hintOf('.cta')).hint).toBeNull();
+  });
+
+  it('vùng sát chữ bên cạnh dùng outline-offset âm (C7)', async () => {
+    await frame.evaluate(() => {
+      const line = document.createElement('p');
+      line.innerHTML = 'Chưa có tài khoản?<a class="tight" data-nav="S4">Đăng ký</a>';
+      document.querySelector('main')!.append(line);
+    });
+    await post('set-mode', { mode: 'prototype', accent: '#2F6BFF' });
+    await after('dead-click', () => page.mouse.click(400, 400));
+    expect(await hintOf('.tight')).toMatchObject({ hint: 'in', offset: '-2px' });
+    expect((await hintOf('.cta')).hint).toBe('out');
+  });
+
+  it('accent không phải màu CSS thì bỏ qua, không loé', async () => {
+    await post('set-mode', { mode: 'prototype', accent: 'red}body{display:none' });
+    await after('dead-click', () => page.mouse.click(400, 400));
+    expect((await hintOf('.cta')).hint).toBeNull();
+    expect(await frame.evaluate(() => getComputedStyle(document.body).display)).toBe('block');
+  });
+
+  it('bấm [data-nav] không loé viền', async () => {
+    await post('set-mode', { mode: 'prototype', accent: '#2F6BFF' });
+    await after('nav', () => page.mouse.click(60, 30));
+    expect((await hintOf('.cta')).hint).toBeNull();
+  });
+
+  it('.scroll cuộn và resize thì gửi lại hotspots', async () => {
+    await frame.evaluate(() => {
+      const scroll = document.createElement('div');
+      scroll.className = 'scroll';
+      scroll.style.cssText = 'position:fixed;top:300px;left:0;width:200px;height:100px;overflow:auto';
+      scroll.innerHTML = '<a data-nav="S3" style="display:block;width:100px;height:40px;margin-top:20px">Đi</a><div style="height:400px"></div>';
+      document.body.append(scroll);
+    });
+    await post('set-mode', { mode: 'prototype' });
+    await settle();
+    const scrolled = await after('hotspots', () => frame.evaluate(() => { document.querySelector('.scroll')!.scrollTop = 30; }));
+    expect(hotspotsOf(scrolled).find((hotspot) => hotspot.target === 'S3')?.rect.y).toBe(290);
+
+    const resized = await after('hotspots', () => page.evaluate(() => { document.querySelector('iframe')!.width = '300'; }));
+    expect(hotspotsOf(resized).map((hotspot) => hotspot.target)).toEqual(['S2', 'S3']);
+  });
+
+  it('ở chế độ Xem và Inspect không gửi nav, dead-click hay hotspots', async () => {
+    await page.mouse.click(60, 30);
+    await post('set-mode', { mode: 'inspect' });
+    await page.mouse.click(400, 400);
+    await settle();
+    const types = await page.evaluate(() => (window as unknown as { msgs: Received[] }).msgs.map((m) => m.data.type));
+    expect(types.filter((type) => ['nav', 'dead-click', 'hotspots'].includes(type))).toEqual([]);
+  });
+});
+
 describe('AC19: giải neo', () => {
   it('resolve-anchors trả hộp theo node và theo chữ', async () => {
     const answer = await after('anchors-resolved', () =>

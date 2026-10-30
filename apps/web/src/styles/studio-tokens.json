@@ -210,6 +210,13 @@
         "dark": "#FF66C4"
       }
     },
+    "diff-fill": {
+      "$type": "color",
+      "$value": {
+        "light": "#B8228F52",
+        "dark": "#FF66C452"
+      }
+    },
     "pin": {
       "$type": "color",
       "$value": {

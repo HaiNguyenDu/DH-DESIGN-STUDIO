@@ -44,7 +44,7 @@ Theo nguyên tắc rà lại tiền đề, các ý đã nói trong chat trước
 ## Câu hỏi đã chốt (trước đây là câu hỏi mở, chủ sản phẩm đã trả lời)
 
 1. ~~Workspace đầu tiên tên gì, chia theo công ty hay theo nhóm sản phẩm?~~ **Đã chốt:** chủ sản phẩm tự tạo workspace (bằng `studio workspace create` hoặc trang tạo workspace), repo không dựng sẵn workspace nào.
-2. ~~Có cần xem trên điện thoại thật qua mạng LAN (quét QR) ngay bản 1 không?~~ **Đã chốt:** có. Chế độ LAN vẫn làm ở mốc M4, cần PoC với hai instance (docs/04 mục 9).
+2. ~~Có cần xem trên điện thoại thật qua mạng LAN (quét QR) ngay bản 1 không?~~ **Đã chốt:** có. Chế độ LAN đã làm ở mốc M4 (docs/04 mục 9); chưa thử trên điện thoại thật.
 3. ~~Có cần dark mode cho chính các app được thiết kế không?~~ **Đã chốt:** có. `project.themes` nhận `["light"]`, `["dark"]` hoặc `["light","dark"]`; token chia theo resolver nhiều file (docs/03 mục 7). Figma free chỉ có 1 mode biến, nên light/dark thành 2 mode khi dùng gói Professional trở lên.
 4. ~~Project đầu tiên chạy thử (pilot) có phải là app học lái ô tô không?~~ **Đã chốt:** có, chạy pilot luôn với project "Học lái ô tô".
 

@@ -59,6 +59,12 @@ export class ProjectsController {
     return this.core.getProjectChecks(params.ws, params.p);
   }
 
+  /** Kiểm xuyên màn C-XF-01 đến C-XF-04 ở theme đầu (docs/05 mục 1.8). Frame chưa có số đo thì vẽ bằng renderer của server rồi trả. */
+  @Get(':ws/:p/checks/project-wide')
+  projectWideChecks(@Param({ schema: ProjectParamsSchema }) params: { ws: string; p: string }) {
+    return this.core.runProjectWideChecks(params.ws, params.p);
+  }
+
   /** Cho CLI: chạy kiểm bằng renderer của server. Không có `?theme=` thì chạy mọi theme của project, mỗi theme một kết quả. */
   @Post(':ws/:p/frames/:id/checks/run')
   @HttpCode(200)

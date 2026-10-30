@@ -14,9 +14,15 @@
     "dist"
   ],
   "dependencies": {
+    "@studio/checks": "*",
     "@studio/contract": "*",
     "@studio/renderer": "*",
     "@studio/tokens": "*",
-    "chokidar": "^5.0.0"
+    "chokidar": "^5.0.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/pngjs": "^6.0.5"
   }
 }

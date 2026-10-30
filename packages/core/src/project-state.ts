@@ -43,6 +43,11 @@ export class ProjectState {
     return this.#valid.get(rel) as T | undefined;
   }
 
+  /** Bản hợp lệ gần nhất của mọi file có đường dẫn bắt đầu bằng `prefix`, kèm đường dẫn. */
+  entries<T>(prefix: string): [string, T][] {
+    return [...this.#valid.entries()].filter(([rel]) => rel.startsWith(prefix)) as [string, T][];
+  }
+
   comments(): Comment[] {
     return this.#byPrefix<Comment>('comments/');
   }

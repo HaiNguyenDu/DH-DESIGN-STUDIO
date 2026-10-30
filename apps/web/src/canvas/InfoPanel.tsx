@@ -4,7 +4,7 @@ import { vi } from '../i18n/vi.js';
 import { Icon } from '../shell/Icon.js';
 import type { FrameInfo } from './frame-info.js';
 
-export type RightTab = 'inspect' | 'comment' | 'check' | 'info';
+export type RightTab = 'inspect' | 'comment' | 'check' | 'info' | 'review';
 
 const TABS: ReadonlyArray<{ id: RightTab; label: string }> = [
   { id: 'inspect', label: vi.canvas.inspectTab },
@@ -12,6 +12,7 @@ const TABS: ReadonlyArray<{ id: RightTab; label: string }> = [
   { id: 'check', label: vi.canvas.checkTab },
   { id: 'info', label: vi.canvas.infoTab },
 ];
+const REVIEW_TAB = { id: 'review', label: vi.review.tab } as const;
 
 interface InfoPanelProps {
   tab: RightTab;
@@ -24,6 +25,9 @@ interface InfoPanelProps {
   /** Nội dung tab Kiểm và số lỗi Chặn chưa miễn trừ (hiện cạnh tên tab khi > 0). */
   check: ReactNode;
   blocking: number;
+  /** Nội dung tab Review; `null` thì không có tab. `reviewFirst` (page Review): tab Review thay chỗ Inspect. */
+  review: ReactNode;
+  reviewFirst: boolean;
   /** Control Trạng thái của màn đang chọn (không có khi không chọn màn) và thông báo dưới nó. */
   statusControl: ReactNode;
   statusNotice: ReactNode;
@@ -33,13 +37,17 @@ interface InfoPanelProps {
   hidden: boolean;
 }
 
-/** Panel phải 304: tab Inspect, Góp ý, Kiểm và Thông tin. */
-export function InfoPanel({ tab, onTab, inspect, comment, openComments, check, blocking, statusControl, statusNotice, frame, sectionName, errors, hidden }: InfoPanelProps) {
+/** Panel phải 304: tab Inspect, Góp ý, Kiểm và Thông tin; thêm tab Review khi frame đang chọn có trong vòng review. */
+export function InfoPanel(props: InfoPanelProps) {
+  const { onTab, inspect, comment, openComments, check, blocking, review, reviewFirst, statusControl, statusNotice, frame, sectionName, errors, hidden } = props;
+  const tabs = reviewFirst ? [REVIEW_TAB, ...TABS.slice(1)] : review === null ? TABS : [...TABS, REVIEW_TAB];
+  // Tab đang chọn không có ở bộ tab hiện tại (ví dụ Inspect trên page Review) thì mở tab đầu tiên phù hợp.
+  const tab = tabs.some((item) => item.id === props.tab) ? props.tab : reviewFirst ? 'review' : 'info';
   return (
     <aside className="panel panel--right" aria-label={vi.canvas.rightPanel} aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="tabs">
-        <div className={`seg seg--boxed seg--thumb seg--fill seg--n${TABS.length}`} role="tablist" aria-label={vi.canvas.tabs} style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.findIndex((item) => item.id === tab) }}>
-          {TABS.map((item) => (
+        <div className={`seg seg--boxed seg--thumb seg--fill seg--n${tabs.length}`} role="tablist" aria-label={vi.canvas.tabs} style={{ ['--n' as string]: tabs.length, ['--i' as string]: tabs.findIndex((item) => item.id === tab) }}>
+          {tabs.map((item) => (
             <button key={item.id} className="seg__item" role="tab" aria-selected={item.id === tab} type="button" id={`tb-${item.id}`} aria-controls={`tp-${item.id}`} onClick={() => onTab(item.id)}>
               {item.label}
               {item.id === 'comment' && openComments > 0 && <span className="seg__count" aria-label={vi.comments.openCount(openComments)}>{openComments}</span>}
@@ -54,6 +62,7 @@ export function InfoPanel({ tab, onTab, inspect, comment, openComments, check, b
         {tab === 'inspect' && <div className="tabpanel" role="tabpanel" id="tp-inspect" aria-labelledby="tb-inspect">{inspect}</div>}
         {tab === 'comment' && <div className="tabpanel" role="tabpanel" id="tp-comment" aria-labelledby="tb-comment">{comment}</div>}
         {tab === 'check' && <div className="tabpanel tabpanel--check" role="tabpanel" id="tp-check" aria-labelledby="tb-check">{check}</div>}
+        {tab === 'review' && <div className="tabpanel" role="tabpanel" id="tp-review" aria-labelledby="tb-review">{review}</div>}
         <div className="tabpanel" role="tabpanel" id="tp-info" aria-labelledby="tb-info" hidden={tab !== 'info'}>
           {errors.length > 0 && (
             <div className="issue" role="alert">

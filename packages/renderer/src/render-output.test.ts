@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FrameNodesSchema } from '@studio/contract';
+import { FrameFactsSchema, FrameNodesSchema } from '@studio/contract';
 import { ChromiumPool } from './chromium-pool.js';
 import type { RenderOutput } from './types.js';
 
@@ -90,6 +90,25 @@ describe('AC3, AC20: ảnh nhiều mức và bản đồ node của một lần 
     expect(result.nodes.nodes['S01.long']?.text).toBe('😀'.repeat(100));
     expect(result.nodes.nodes['S01.dup']?.text).toBe('đầu');
     expect(FrameNodesSchema.safeParse(result.nodes).success).toBe(true);
+  }, 60_000);
+
+  it('facts: số đo xuyên màn chỉ có khi request đặt cờ', async () => {
+    expect(output.facts).toBeUndefined();
+    const result = await pool.render({
+      frame: 'S07',
+      version: '0123456789ab',
+      theme: 'light',
+      projectDir: dir,
+      file: join(dir, 'screens/S07/index.html'),
+      device: 'android-medium',
+      width: WIDTH,
+      height: HEIGHT,
+      facts: true,
+    });
+    expect(FrameFactsSchema.parse(result.facts)).toMatchObject({ frame: 'S07', version: '0123456789ab', theme: 'light' });
+    expect(result.facts?.fixtures).toContainEqual({ key: 'exam.timeLeft', text: '14:32', node: 'S07.timer' });
+    expect(result.facts?.navs).toEqual(expect.arrayContaining(['S06', 'S08']));
+    expect(result.facts?.roles.find((role) => role.node === 'S07.next')).toMatchObject({ role: 'Button/Primary', height: 56 });
   }, 60_000);
 });
 

@@ -11,6 +11,7 @@ export * from './comment-rules.js';
 export * from './frames.js';
 export * from './job-scheduler.js';
 export * from './project-state.js';
+export * from './reviews/index.js';
 export * from './studio-core.js';
 export * from './watcher.js';
 export * from './check-inputs.js';

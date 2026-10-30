@@ -8,6 +8,8 @@ import './styles/tokens.css';
 import './styles/components.css';
 import './styles/app.css';
 import './styles/comments.css';
+import './styles/prototype.css';
+import './styles/review.css';
 
 document.title = vi.app.title;
 

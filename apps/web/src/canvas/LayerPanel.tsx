@@ -1,15 +1,23 @@
-import { forwardRef, useMemo, useState } from 'react';
-import type { CanvasSection, CanvasPage, FileError } from '@studio/contract';
+import { forwardRef, useMemo, useState, type ReactNode } from 'react';
+import type { CanvasSection, FileError } from '@studio/contract';
 import { vi } from '../i18n/vi.js';
 import { Icon } from '../shell/Icon.js';
 import type { FrameInfo } from './frame-info.js';
 import { buildLayerTree, screensWithErrors } from './layer-tree.js';
 import { StatusMark } from './StatusControl.js';
 
+/** Một dòng ở danh sách page; `level: 2` là page con (Tổng quan vòng nằm dưới page của vòng). */
+export interface PageEntry {
+  id: string;
+  label: string;
+  icon?: 'file' | 'bar-chart';
+  level?: 2;
+}
+
 interface LayerPanelProps {
-  pages: Array<Pick<CanvasPage, 'id'>>;
+  pages: readonly PageEntry[];
   pageId: string;
-  onPage: (id: 'design' | 'system') => void;
+  onPage: (id: string) => void;
   loading: boolean;
   sections: readonly CanvasSection[];
   frames: readonly FrameInfo[];
@@ -21,13 +29,15 @@ interface LayerPanelProps {
   /** Dùng bởi ⌘K / ⌘F để đưa focus vào ô lọc. */
   filterRef: React.RefObject<HTMLInputElement | null>;
   hidden: boolean;
+  /** Thay cây Layer của page thiết kế (page Review liệt kê màn của vòng kèm verdict). */
+  layers?: ReactNode;
 }
 
 export const PAGE_LABEL = { design: vi.canvas.pageDesign, system: vi.canvas.pageSystem } as const;
 
 /** Panel trái 256: Page và cây Layer (Section → Frame → Trạng thái), có ô lọc. */
 export const LayerPanel = forwardRef<HTMLElement, LayerPanelProps>(function LayerPanel(props, ref) {
-  const { pages, pageId, onPage, loading, sections, frames, selectedId, errors, onSelect, filter, onFilter, filterRef, hidden } = props;
+  const { pages, pageId, onPage, loading, sections, frames, selectedId, errors, onSelect, filter, onFilter, filterRef, hidden, layers } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const tree = useMemo(() => buildLayerTree(sections, frames, filter), [sections, frames, filter]);
   const broken = useMemo(() => screensWithErrors(errors), [errors]);
@@ -45,16 +55,17 @@ export const LayerPanel = forwardRef<HTMLElement, LayerPanelProps>(function Laye
         {pages.map((page) => (
           <a
             key={page.id}
-            className="nav-row"
+            className={`nav-row${page.level === 2 ? ' nav-row--sub' : ''}`}
             href="#"
+            data-page={page.id}
             aria-current={page.id === pageId ? 'page' : undefined}
             onClick={(event) => {
               event.preventDefault();
-              onPage(page.id as 'design' | 'system');
+              onPage(page.id);
             }}
           >
-            <Icon name="file" />
-            <span className="nav-row__name">{PAGE_LABEL[page.id as 'design' | 'system']}</span>
+            <Icon name={page.icon ?? 'file'} />
+            <span className="nav-row__name">{page.label}</span>
           </a>
         ))}
       </section>
@@ -69,7 +80,7 @@ export const LayerPanel = forwardRef<HTMLElement, LayerPanelProps>(function Laye
             </span>
           </label>
         </div>
-        {loading ? (
+        {layers ?? (loading ? (
           <div aria-busy="true" aria-label={vi.canvas.loadingLayers}>
             {[96, 136, 120, 144, 88, 128].map((width) => (
               <div key={width} className="tree-row tree-row--loading"><span className="skeleton skeleton--line" style={{ width }} /></div>
@@ -113,7 +124,7 @@ export const LayerPanel = forwardRef<HTMLElement, LayerPanelProps>(function Laye
               </div>
             ))}
           </div>
-        )}
+        ))}
       </section>
     </aside>
   );

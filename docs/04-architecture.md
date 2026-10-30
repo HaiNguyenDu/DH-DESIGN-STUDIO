@@ -197,14 +197,30 @@ Thư viện chính:
 | POST | `/api/projects/:ws/:p/comments` | Tạo thread. Body `{ frame, anchor: { node, offset, framePoint, textQuote? }, body }`; server đặt `id` (ULID), `frameVersion` hiện tại, `status: open`, `createdBy` và tin đầu kind `human` |
 | POST | `/api/projects/:ws/:p/comments/:id/messages` | Trả lời. Body `{ body }` |
 | PATCH | `/api/projects/:ws/:p/comments/:id` | Đổi trạng thái. Body `{ status, reason? }`; `wontfix` bắt buộc có `reason` (thành một tin), chỉ human đặt `closed` |
-| GET | `/api/projects/:ws/:p/reviews` | Các vòng review |
-| GET | `/api/projects/:ws/:p/compare?frame=S07&a=<ver>&b=<ver>` | Ảnh khác biệt và % thay đổi |
+| GET | `/api/projects/:ws/:p/checks/project-wide` | Kết quả gần nhất của luật xuyên màn C-XF-01 đến C-XF-04 (docs/05 mục 1.8), chạy ở theme đầu: `{ project, theme, ranAt, findings[{ rule, severity, frames[], node?, message, measured?, expected? }], counts, errors? }`. Frame thiếu file số đo (`.studio/facts/<frame>/<version>/<theme>.json`) được vẽ lại ở theme đầu |
+| GET | `/api/projects/:ws/:p/reviews` | `{ project, rounds[] }` theo số vòng tăng dần; mỗi vòng `{ round, status, startedAt, rules, frames[] }`, mỗi frame `{ frame, review, fixes, snapshots[{ version, themes }] }`. `review.verdict` tính lại lúc đọc (`computeVerdict`: PASS khi mọi điểm ≥ 4 và không còn blocker `open`); chưa nộp thì `review: null`. File sai schema giữ bản hợp lệ gần nhất và phát `project.error` |
+| POST | `/api/projects/:ws/:p/reviews/start` | Cho CLI. Body `{ frames }`. Mở vòng `round-NN` mới (NN lớn nhất + 1, lấy `rules` của vòng trước, đóng vòng còn `open`). Màn chưa `in-review` thì 409 `REVIEW_NOT_READY` kèm `frames[{ frame, status }]`, không ghi file |
+| POST | `/api/projects/:ws/:p/reviews/submit` | Cho CLI. Body `{ frame, round?, review }`. Kiểm `ReviewFrameSchema`, ghi verdict đã tính lại, trả `verdictAdjusted`. Bỏ `round` là vòng `open` mới nhất |
+| POST | `/api/projects/:ws/:p/reviews/snapshot` | Cho CLI. Body `{ round? }`. Chép ảnh 2× mọi theme vào `reviews/round-NN/snapshots/<frame>/<version>/<theme>@2x.png` (chưa có thì chụp); frame lỗi nằm trong `errors`, ảnh khác vẫn ghi |
+| GET | `/api/projects/:ws/:p/compare?frame=S07&a=<ver>&b=<ver>[&theme=][&scheme=light\|dark]` | So hai ảnh 2× bằng pixelmatch (threshold 0.1): `{ project, frame, a, b, theme, width, height, changedPixels, totalPixels, percent, diffUrl }`. Ảnh tìm ở ảnh chốt của các vòng (mới trước) rồi tới `.studio/snapshots`; khác kích thước thì đệm về khung lớn hơn, phần thừa tính là khác. `scheme` chọn màu tô `color.diff-fill` theo theme Studio |
+| GET | `/api/projects/:ws/:p/compare/diff?…` | Ảnh diff PNG nền trong suốt (cùng query với `compare`), cache ở `.studio/compare/<frame>/<a>-<b>/<theme>@<scheme>.png`, chưa có thì so ngay |
+| GET | `/api/projects/:ws/:p/compare/image?frame&version[&theme]` | Ảnh 2× của một phiên bản (cùng thứ tự tìm với `compare`) cho kiểu Cạnh nhau và Thanh trượt |
+| GET | `/api/lan` | Trạng thái chế độ LAN: `{ enabled: false }` hoặc `{ enabled: true, project, host, url, qrSvg, expiresAt }`, kèm `addresses` (các IP LAN chọn được, tốt nhất trước) để hộp thoại cho chọn khi có nhiều IP |
+| POST | `/api/lan` | Body `{ project: '<ws>/<p>', host? }`. Bật LAN cho project trên `host` (bỏ thì IP tốt nhất), cấp token mới và thu hồi phiên cũ. Phản hồi `{ enabled, project, host, url, qrSvg, expiresAt }`, `url = http://<ip>:<port>/m/<ws>/<p>?t=<token>`, `qrSvg` là QR của `url` sinh ở server bằng lean-qr (đen trên trắng, vùng trống 4 ô). 404 `PROJECT_NOT_FOUND`; 400 `LAN_HOST_INVALID` khi `host` không thuộc `addresses` hay `STUDIO_LAN_HOST`; 503 `LAN_NO_NETWORK` khi không tìm được IP LAN hoặc không mở được listener |
+| DELETE | `/api/lan` | Tắt LAN: gửi `lan.closed { reason: 'off' }` cho WS LAN rồi cắt, đóng listener, huỷ hẹn giờ, thu hồi token và mọi cookie phiên |
 | GET | `/snapshots/:ws/:p/:frame/:version/:level[?theme=]` | Ảnh chụp (cùng quy tắc `theme` mặc định) |
 | POST | `/api/projects/:ws/:p/exports/static` · `/figma-plan` | Xuất |
 
 Cổng chặn (`status`): sang `in-review` thì xét mọi frame của màn (index và từng state) × mọi theme của project; còn lỗi Chặn chưa miễn trừ, hoặc frame chưa kiểm được (lỗi render), thì trả 409 `GATE_BLOCKED` với body `{ statusCode, code, message, counts, blocking[] }` (`counts` theo theme, `blocking[]` gồm `frame`, `rule`, `theme`, `node?`, `message`) và `screen.json` không đổi. Frame chưa có kết quả được kiểm trước khi quyết. Miễn trừ khớp theo (`rule`, `frame`, `node`) và áp cho mọi theme; vi phạm không có `node` khớp node gốc của frame (`S07@het-gio` → `S07`). Các chuyển trạng thái khác không kiểm gì. Chỉ human đặt `approved`: client khai mình là agent bằng header `X-Studio-Actor: agent[:<tên>]` (CLI gửi `agent:cli`), agent đặt `approved` thì 403 `STATUS_FORBIDDEN`. Đổi trạng thái và thêm miễn trừ ghi `screen.json` nguyên tử, xếp hàng theo file, phát `project.updated` đúng một lần.
 
 Lỗi của status và waivers: 404 (`FRAME_NOT_FOUND`), 400 (`REASON_REQUIRED`, body sai schema), 403 (`STATUS_FORBIDDEN`), 409 (`GATE_BLOCKED`).
+
+Lỗi của reviews và compare: 404 (`FRAME_NOT_FOUND`, `ROUND_NOT_FOUND`, `SNAPSHOT_NOT_FOUND`), 400 (`REVIEW_INVALID` kèm `issues[{ path, message }]`, `INVALID_THEME`), 409 (`ROUND_CLOSED`, `REVIEW_NOT_READY`). Mọi lần ghi trong `reviews/` là ghi nguyên tử, xếp hàng theo project.
+
+Listener LAN (chỉ khi bật, mục 9) chỉ có GET/HEAD; method khác 405, đường dẫn khác 404, `Host` khác `<IP LAN>:<cổng>` thì 403 `HOST_NOT_ALLOWED`. Cổng app:
+- `/m/:ws/:p?t=<token>`: token đúng thì đặt cookie phiên `studio_lan=<id>; HttpOnly; SameSite=Lax; Path=/` (không Secure) rồi 303 về `/m/:ws/:p`. Thiếu hay sai `t` thì 401 kèm trang HTML tiếng Việt (Link không hợp lệ, hay Link đã hết hạn khi token đã thu hồi). Trang này tự chứa CSS vì mọi asset đều cần cookie.
+- `/m/:ws/:p` có cookie: vỏ app (không chứa dữ liệu). `/api/lan/prototype` (`{ project, startFrame, frames, flows, expiresAt, frameBase }`), asset của web build và WS `/api/lan/events` (mục 5.4) đều cần cookie.
+Cổng frame: `/__lan/:ws/:p/<screens|system|assets>/…` và runtime, cũng cần cookie (cookie không phân biệt cổng). Không có cookie hợp lệ thì 401 `LAN_TOKEN_INVALID`, phiên hết hạn hay đã thu hồi thì 401 `LAN_LINK_EXPIRED`; đường dẫn của project khác 403 `LAN_PROJECT_FORBIDDEN`.
 
 **`$STUDIO_HOME/server.json`**: `main.ts` ghi `{ pid, port, framePort, startedAt }` sau khi cả hai cổng đã nghe và xoá khi tắt (chỉ xoá nếu file còn là của pid này). CLI đọc file này để biết có server đang chạy hay không (mục 6).
 
@@ -214,17 +230,24 @@ Mọi lần ghi comment dùng ghi nguyên tử (file tạm rồi đổi tên), x
 
 ### 5.4 Sự kiện WebSocket
 
-`project.created`, `project.updated`, `project.error`, `frame.changed { id, version }`, `frame.snapshot { id, version, theme, levels: ["2x","1x","0.25x"] }`, `frame.checks { id, version, counts }`, `comment.created { project, id }`, `comment.updated { project, id }`, `review.updated`, `server.busy { queue }`. Client → server: `viewport.visible { frames, project?, theme? }`. `project` bỏ trống thì áp cho mọi project có frame đó; `theme` bỏ trống thì giữ theme đang xem, và nếu chưa từng gửi thì dùng theme đầu tiên của `project.themes`.
+`project.created`, `project.updated`, `project.error`, `frame.changed { id, version }`, `frame.snapshot { id, version, theme, levels: ["2x","1x","0.25x"] }`, `frame.checks { id, version, counts }`, `comment.created { project, id }`, `comment.updated { project, id }`, `review.updated { project, round }`, `server.busy { queue }`. Client → server: `viewport.visible { frames, project?, theme? }`. `project` bỏ trống thì áp cho mọi project có frame đó; `theme` bỏ trống thì giữ theme đang xem, và nếu chưa từng gửi thì dùng theme đầu tiên của `project.themes`.
 
 Mọi tin nhắn có dạng `{ event, data }`; `data` của sự kiện về frame mang thêm `project` (`<ws>/<slug>`) và `theme`. Sự kiện `frame.error { project, id, version, theme, code, file, message }` báo frame render lỗi (chỉ frame đó). Event lạ hoặc chuỗi không phải JSON bị bỏ qua, kết nối vẫn mở.
 
 `comment.*` chỉ phát đúng một lần cho mỗi thay đổi hợp lệ của file comment, dù thay đổi đến từ API hay do agent sửa tay (watcher): core đọc lại file, so với bản trong index rồi mới phát `created` (chưa có trong index) hoặc `updated`. File sai schema giữ bản hợp lệ gần nhất và phát `project.error`. Client nạp lại danh sách comment khi nhận `comment.*` hoặc `frame.snapshot`.
 
+`review.updated` phát khi một file trong `reviews/round-NN/` đổi (`round.json` hay `frames/*.json`, kể cả agent sửa tay), mỗi vòng một sự kiện; ảnh chốt trong `snapshots/` không phát và không làm frame vẽ lại. Ghi qua core (CLI, REST) nạp lại index ngay nên `GET reviews` ngay sau lệnh đã thấy bản mới. Client nạp lại `GET reviews` khi nhận sự kiện này hoặc khi kết nối lại.
+
+WS LAN `/api/lan/events` (cổng app LAN, upgrade cần cookie phiên, `Origin` nếu có phải là origin LAN của app): tin dạng `{ type, ... }` (`LanSocketMessage` trong `packages/contract/src/api.ts`).
+- `frame.changed { frame, version }` và `project.updated`: chỉ chuyển tiếp sự kiện của đúng project trong phiên. Trang điện thoại nạp lại iframe khi frame đổi là màn đang xem (hoặc khi cả project đổi), giữ nguyên màn và lịch sử.
+- `lan.closed { reason: 'off' | 'expired' }`: gửi ngay trước khi server cắt mọi client (bấm Tắt hay bật lại là `off`, hết hạn là `expired`), rồi xoá mọi cookie phiên. Trang điện thoại nhận tin này thì chuyển sang màn hết hạn.
+Mất kết nối mà không có `lan.closed` (khoá màn hình, đổi Wi-Fi) thì trang mở lại WS sau 2 s; trang vẫn hỏi lại `/api/lan/prototype` mỗi 30 s và khi hiện lại (`visibilitychange`), và tự hết hạn theo `expiresAt`. Desktop tự đếm ngược theo `expiresAt` của `GET /api/lan` và về trạng thái tắt khi về 0.
+
 Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại xong thì tải lại phần dữ liệu thay đổi theo `sinceVersion`.
 
 ## 6. CLI `studio`
 
-- Chạy được **khi server tắt**: CLI dùng thẳng `packages/core`, `renderer`, `checks`, `tokens`, không kéo theo NestJS. Server bật thì `check`, `snap` và `status` dùng chung renderer qua REST để không mở thêm Chromium.
+- Chạy được **khi server tắt**: CLI dùng thẳng `packages/core`, `renderer`, `checks`, `tokens`, không kéo theo NestJS. Server bật thì `check` (cả `--project-wide`), `snap`, `status` và `review *` đi qua REST, dùng chung renderer của server để không mở thêm Chromium.
 - Phát hiện server: đọc `$STUDIO_HOME/server.json`; chỉ dùng khi `pid` còn sống và server trả lời trong 500 ms. File cũ (pid đã chết), cổng không ai nghe, server không trả lời hay `server.json` hỏng thì CLI chạy cục bộ. `tokens build` luôn chạy cục bộ.
 - Mọi lệnh có `--json`: kết quả ra stdout, lỗi là JSON ra stderr. Mã thoát: `0` ổn, `1` sai cú pháp, `2` còn lỗi chặn (JSON kèm `counts` và `findings`), `3` không tìm thấy, `4` dữ liệu không hợp lệ.
 - CLI là agent: `studio status … approved` và mọi cách agent đặt `approved` ra mã `4`.
@@ -236,14 +259,15 @@ Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại 
 | `studio project create <ws>/<slug> --name --platform android --device android-medium --lang vi` | Tạo project theo khuôn mẫu (có sẵn base.css, khung thiết bị, tokens mẫu, .gitignore) |
 | `studio screen create <ws>/<p> S07 --name "Làm bài thi" --section theory [--state het-gio:"Hết giờ"]` | Sinh thư mục màn và file mẫu |
 | `studio tokens build <ws>/<p>` | DTCG → tokens.css, tokens.contrast.json. In `{ project, themes, files: { css, contrast } }`; token sai schema ra mã 4 kèm `issues[{ path, message }]` và hai file giữ nguyên |
-| `studio check <ws>/<p> [--frame S07[@state]] [--theme light]` | Chạy bộ kiểm; mặc định mọi frame và mọi theme. In `{ project, findings[], counts }`; mã 2 khi còn lỗi Chặn chưa miễn trừ. `--changed` và `--project-wide` (mục 1.8 của docs/05) chưa làm |
+| `studio check <ws>/<p> [--frame S07[@state]] [--theme light]` | Chạy bộ kiểm; mặc định mọi frame và mọi theme. In `{ project, findings[], counts }`; mã 2 khi còn lỗi Chặn chưa miễn trừ. `--changed` chưa làm |
+| `studio check <ws>/<p> --project-wide` | Luật xuyên màn C-XF-01 đến C-XF-04 (docs/05 mục 1.8) trên mọi frame trừ Design System, ở theme đầu, đọc thêm `flows.json`. In `{ project, findings[{ rule, severity, frames[], node?, message, measured?, expected? }], counts, errors? }`; mã 2 khi có C-XF-01 (mức Chặn) hoặc có frame không đo được; đi cùng `--frame` hay `--theme` thì mã 1. Server bật thì gọi `GET …/checks/project-wide` |
 | `studio snap <ws>/<p> --frame S07 [--theme light] [--out dir]` | Ảnh PNG 1× và 2× cho từng theme, ghi vào `--out` (mặc định `<project>/.studio/snap/<frame>`) với tên `<frame>.<theme>.<1x\|2x>.png`. In `{ frame, version, images: [{ theme, scale, width, height, path }] }`, không có base64. `--full` chưa làm |
 | `studio status <ws>/<p> S07 in-review` | Đổi trạng thái; sang `in-review` bị chặn (mã 2) nếu còn lỗi Chặn chưa miễn trừ ở bất kỳ frame hay theme nào của màn |
 | `studio comments <ws>/<p> [--status open] [--frame S07]` | Liệt kê góp ý |
 | `studio reply <ws>/<p> <id> "nội dung" [--fixed|--wontfix "lý do"]` | Trả lời, đánh dấu |
-| `studio review start <ws>/<p> --frames S01,S07` | Mở vòng review mới |
-| `studio review submit <ws>/<p> --frame S07 --file review.json` | Ghi kết quả reviewer (kiểm schema) |
-| `studio review snapshot <ws>/<p>` | Chụp chốt ảnh vòng |
+| `studio review start <ws>/<p> --frames S03,S07,S07@het-gio` | Mở vòng `reviews/round-NN` mới, lấy `rules` của vòng trước và đóng vòng đang mở. Mọi màn phải ở `in-review`, không thì mã 4 `REVIEW_NOT_READY` kèm `frames[{ frame, status }]` và không ghi gì; frame không có thì mã 3. In `{ project, round, closed[], path }` |
+| `studio review submit <ws>/<p> --frame S07 --file review.json [--round N]` | Ghi kết quả reviewer vào `frames/<frame>.json`: kiểm `ReviewFrameSchema` (lỗi mã 4 `REVIEW_INVALID` kèm `issues[]`), ghi verdict đã tính lại. Bỏ `--round` là vòng mở mới nhất; vòng đã đóng mã 4 `ROUND_CLOSED`, không có mã 3. In `{ project, round, frame, verdict, verdictAdjusted, path }` |
+| `studio review snapshot <ws>/<p> [--round N]` | Chép ảnh 2× mọi theme của các frame trong vòng vào `reviews/round-NN/snapshots/` (chưa có thì chụp), để so sánh vẫn chạy sau khi xoá `.studio`. In `{ project, round, images[], errors[] }`; có ảnh không chụp được thì mã 4 |
 | `studio export static <ws>/<p>` | Gói tĩnh |
 | `studio export figma-plan <ws>/<p>` | figma-plan.json |
 | `studio doctor` | Kiểm Node, Playwright, quyền thư mục, cổng, font thiếu glyph |
@@ -264,7 +288,14 @@ Client tự kết nối lại với lùi dần 0.5 s → 8 s; kết nối lại 
 
 ## 9. Bảo mật và an toàn dữ liệu
 
-- Server chỉ nghe `127.0.0.1`. Chế độ LAN (mốc M4, xem trên điện thoại) phải bật bằng tay, sinh token ngẫu nhiên, hiện QR, tự tắt sau 2 giờ.
+- Server chỉ nghe `127.0.0.1`. Chế độ LAN (xem prototype trên điện thoại, đã làm ở M4) phải bật bằng tay từ nút Chia sẻ, mỗi lần cho một project:
+  - Khi bật, server mở thêm hai listener nghe **đúng IP LAN** (không bao giờ `0.0.0.0`/`::`), cùng số cổng với app chính: app 4317 và frame 4318. Tắt (bấm Tắt, hết 2 giờ, hay dừng server) thì đóng cả hai và cắt mọi kết nối đang mở.
+  - Chọn IP: chỉ IPv4 RFC 1918 không internal; bỏ `utun`, `awdl`, `llw`, `bridge`, `vmnet`, `anpi`, 169.254/16 và 100.64/10; ưu tiên interface của route mặc định, rồi `en0`, rồi theo tên. `STUDIO_LAN_HOST` ghi đè. Không có IP nào thì 503 `LAN_NO_NETWORK`.
+  - Token 32 byte ngẫu nhiên (base64url), chỉ giữ một phiên: bật lại cấp token mới và thu hồi token cũ (token cũ ra `LAN_LINK_EXPIRED`). Server chỉ giữ băm SHA-256 của token và so bằng `timingSafeEqual`. Thời hạn mặc định 2 giờ, chỉnh được qua `LanOptions.ttlMs` (test).
+  - Token chỉ nằm trong query ở lần mở đầu: `/m/<ws>/<p>?t=` đổi token sang cookie phiên `HttpOnly; SameSite=Lax; Path=/` (không Secure vì là `http://<IP>`) rồi 303 về URL không còn `t`. Id phiên là 32 byte ngẫu nhiên, server giữ băm trong một Set ở bộ nhớ; xoá Set (tắt, hết hạn, bật lại) là thu hồi ngay. Mỗi request (cả cổng frame và WS upgrade) kiểm cookie và `expiresAt`, phòng khi hẹn giờ lỡ.
+  - Listener LAN chỉ đọc: GET/HEAD, allowlist đường dẫn (mục 5.3), kiểm `Host` chống DNS rebinding; WS chỉ có `/api/lan/events`. Cổng frame chỉ phục vụ `screens/`, `system/`, `assets/` của đúng project trong phiên; comment, review, `docs/`, `data/` và `exports/` không ra LAN. Frame giữ CSP như trên desktop; log che token (`redactUrl`).
+  - Desktop hiện link và QR (SVG do server sinh bằng lean-qr), ô chọn IP khi máy có nhiều IP, đếm ngược và chỉ báo LAN trên thanh trên. Điện thoại mở `/m/<ws>/<p>?t=`: vỏ app ở cổng 4317 LAN, frame trong iframe rộng 100% bề rộng thiết bị (1:1, không thu phóng) ở cổng 4318 LAN, chạm `data-nav` để chuyển màn, đổi theme app, tự nạp lại khi file đổi, màn hết hạn khi nhận `lan.closed`.
+  - So với research r6 phương án B: đã có cookie phiên, WS LAN với `lan.closed` và QR SVG ở server. Còn lệch: hai listener LAN vẫn là `http.createServer` thuần với allowlist của PR #5 (gần phương án C), không phải hai NestFactory; WS LAN dùng thẳng gói `ws` và nhận sự kiện qua `core.on`. Trang chạy trên `http://<IP>` không phải secure context (không clipboard, service worker, `crypto.subtle`); prototype chỉ đọc không cần mấy thứ này.
 - Frame chạy ở origin riêng có CSP; cha luôn kiểm `event.origin`.
 - Studio không xoá file của agent. Lưu trữ project chỉ đổi `status`. Xoá project là lệnh CLI riêng có xác nhận, chuyển thư mục vào Thùng rác của macOS.
 - Ghi JSON nguyên tử (file tạm + đổi tên).

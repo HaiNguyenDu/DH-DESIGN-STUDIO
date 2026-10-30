@@ -23,6 +23,10 @@ export const EXIT_BY_CODE: Record<StudioErrorCode, number> = {
   SCREEN_EXISTS: EXIT_INVALID,
   STATUS_FORBIDDEN: EXIT_INVALID,
   GATE_BLOCKED: EXIT_BLOCKED,
+  ROUND_NOT_FOUND: EXIT_NOT_FOUND,
+  ROUND_CLOSED: EXIT_INVALID,
+  REVIEW_NOT_READY: EXIT_INVALID,
+  REVIEW_INVALID: EXIT_INVALID,
 };
 
 export const isStudioErrorCode = (code: unknown): code is StudioErrorCode => typeof code === 'string' && Object.hasOwn(EXIT_BY_CODE, code);
@@ -56,7 +60,7 @@ export function toFailure(error: unknown): Failure {
   if (error instanceof GateBlockedStudioError) {
     return { code: error.code, message: error.message, exit: EXIT_BLOCKED, extra: { counts: error.counts, findings: error.blocking } };
   }
-  if (error instanceof StudioError) return { code: error.code, message: error.message, exit: EXIT_BY_CODE[error.code], extra: {} };
+  if (error instanceof StudioError) return { code: error.code, message: error.message, exit: EXIT_BY_CODE[error.code], extra: error.detail };
   if (error instanceof TokenBuildError) return { code: 'INVALID_DATA', message: 'Token không hợp lệ', exit: EXIT_INVALID, extra: { issues: issuesOf(error.issues) } };
   if (error instanceof ZodError) return { code: 'INVALID_DATA', message: 'Dữ liệu không hợp lệ', exit: EXIT_INVALID, extra: { issues: issuesOf(error.issues) } };
   return { code: 'INTERNAL', message: error instanceof Error ? error.message : String(error), exit: EXIT_USAGE, extra: {} };

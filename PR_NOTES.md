@@ -55,8 +55,12 @@ Tiền đề đã đổi: server là NestJS 12 trên platform-fastify (không c�
 | GET/POST `…/comments` | Để sau (M2) |
 | POST `…/comments/:id/messages` | Để sau (M2) |
 | PATCH `…/comments/:id` | Để sau (M2) |
-| GET `…/reviews` | Để sau (M4) |
-| GET `…/compare` | Để sau (M4) |
+| GET `…/reviews` | Đã làm ở M4 (verdict tính lại lúc đọc) |
+| POST `…/reviews/start` · `/submit` · `/snapshot` | **Không có trong docs**, thêm ở M4 cho CLI khi server bật |
+| GET `…/compare` | Đã làm ở M4, thêm `theme`, `scheme`; trả `diffUrl` |
+| GET `…/compare/diff` · `…/compare/image` | **Không có trong docs**, thêm ở M4 (ảnh diff PNG; ảnh 2× một phiên bản cho Cạnh nhau, Thanh trượt) |
+| GET `…/checks/project-wide` | **Không có trong docs**, thêm ở M4 (C-XF-01 đến C-XF-04) |
+| GET/POST/DELETE `/api/lan` | **Không có trong docs**, thêm ở M4 (chỉ trên 127.0.0.1); listener LAN có `/p/:ws/:p`, `/api/lan/prototype`, `/__lan/…` |
 | POST `…/exports/static` · `/figma-plan` | Để sau (M5, M6) |
 
 ## 3. Đối chiếu `docs/04` mục 5.4 (WebSocket)
@@ -72,7 +76,8 @@ Tiền đề đã đổi: server là NestJS 12 trên platform-fastify (không c�
 | `server.busy { queue }` | Đã làm |
 | Client → server `viewport.visible { frames }` | Đã làm, thêm `project?`, `theme?` |
 | `comment.created`, `comment.updated` | Để sau (M2) |
-| `review.updated` | Để sau (M4) |
+| `review.updated` | Đã làm ở M4, dạng `{ project, round }` |
+| `lan.closed` | Chưa có: listener LAN không có WS (mục 13, 14) |
 | Kết nối lại lùi 0.5 s → 8 s, tải lại theo `sinceVersion` | Để sau (phía client và `sinceVersion` thuộc UI) |
 | `frame.error` | **Không có trong docs**, thêm mới: frame render lỗi (treo, ném lỗi, thiếu file), chỉ ảnh hưởng frame đó |
 
@@ -270,3 +275,173 @@ Chỗ docs/02 chưa khớp code (không sửa vì ngoài danh sách): docs/02 m�
 - `studio check --changed`, `--project-wide` (docs/05 mục 1.8, C-XF-*), `studio snap --full`: chưa làm; docs/04 mục 6 đã ghi. Các lệnh `review *`, `export *`, `service` chưa thuộc mốc này.
 - `.studio/index.json`, ảnh 1× và 0.25× WebP: docs/04 mục 5.1 và 5.2 vẫn mô tả mốc sau; đã ghi ở mục 1 (đề xuất) của file này.
 - `npm test` có một test flaky khi chạy cả bộ song song (chạy riêng thì xanh); ảnh chuẩn e2e sinh trên macOS.
+
+## 12. M4 · Tích hợp (Coder)
+
+### Commit nguồn
+- Prototype: `origin/main` = `b844c31` (merge PR #3, commit `421a47a` "M4: Chế độ Prototype trên canvas"). Áp bằng `git diff --binary HEAD...origin/main | git apply --reject` (merge-base `b5f0f83`, nên không đảo ngược `4a3b791` và `7fe92fd`).
+- LAN: `accace7` (commit `2f3e1b1` cùng merge `accace7`, đã chứa `b844c31`). Chỉ lấy phần riêng của LAN: `git diff --binary origin/main...accace7` (merge-base `b844c31`), nên prototype không bị áp hai lần.
+- Không commit, stage, stash hay checkout. Mọi thay đổi nằm trong working tree.
+
+### File xung đột và cách giải
+- `packages/contract/src/api.ts`: lệch dòng import vì `7fe92fd` đổi import của checks. Thêm `import type { Flows }`, giữ import của checks.
+- `packages/core/src/studio-core.ts`: thêm `readFileSync` và `FlowsSchema`, rồi thêm `flows: readFlows(...)` vào kết quả `getCanvas`. Giữ nguyên code tokens, checks và CLI.
+- `apps/web/src/canvas/CanvasPage.tsx`: gắn `<PrototypeOverlay>` sau `RightPanel`. Các hunk khác áp được, chỉ lệch số dòng.
+- `apps/server/test/rest.test.ts`: thêm test `flows` trước test "project lạ 404".
+- `apps/server/src/main.ts`: thêm `lan` vào `RunningServer`, `createLan(core.home, ...)` và `lan.disable()` trong `stop`. Giữ phần `writeServerInfo`/`removeServerInfo` của `7fe92fd`.
+- `package-lock.json`: có 2 hunk bị từ chối. Đã lấy lại bản của HEAD rồi chạy `npm install` để tạo lại lockfile từ `package.json` đã gộp.
+- Ảnh chuẩn e2e (e4, e6, e7): cả hai nhánh nguồn đều chụp lại, nhưng `7fe92fd` cũng đã đổi các ảnh này, nên patch nhị phân không áp được. Đã giữ bản của HEAD. Ảnh chuẩn mới của e8-prototype đã được thêm. Tester cần chụp lại e4/e6/e7, vì topbar đã có nút Chạy thử và LAN.
+
+### Dependency
+- Lấy theo nhánh LAN (apps/web): `@radix-ui/react-dialog`, `lucide-react`, `qrcode`, `@types/qrcode`.
+- Thêm mới: `lean-qr` (apps/server), `pixelmatch` và `pngjs` (packages/core), `@types/pngjs` (dev, packages/core). `pixelmatch` và `lean-qr` đã có sẵn kiểu.
+
+### Đối chiếu AC (đọc nhanh code, chưa chạy E2E)
+Đã có ở Prototype (AC1–AC6):
+- Nút Chạy thử và phím `P`, khung thiết bị, `Esc` để thoát.
+- Bấm vùng có liên kết thì chuyển màn (slide/fade, lùi thì chuyển cảnh ngược lại).
+- Bấm vùng không có liên kết thì loé xanh các vùng bấm được (`navhint`).
+- Báo toast khi đích không tồn tại (missing-target).
+- Runtime có `set-mode: 'prototype'`. `flows` đọc từ `flows/flows.json`.
+- Có E2E `e2e/e8-prototype.spec.ts` kèm ảnh chuẩn default/hints/missing-target.
+
+Đã có ở LAN (AC7–AC12):
+- `apps/server/src/lan/*`: listener riêng chỉ cho GET/HEAD và từ chối địa chỉ wildcard. Phiên LAN hết hạn sau 2 giờ (`LAN_TTL_MS`) và tắt thì thu hồi token.
+- Phía web có hộp thoại `LanDialog` kèm QR, `LanIndicator` và `PhonePrototype`, gồm các trạng thái ready, expired và invalid.
+- Có E2E `e2e/lan/*` (desktop và mobile) cùng unit test cho server.
+
+Lệch so với research (phương án B), để task LAN (t4) đối chiếu:
+- Listener LAN là `http.createServer` thuần, không phải NestFactory.
+- Token dài 24 byte, không phải 32.
+- Token luôn đi trong query (`?token=`), không đổi sang cookie HttpOnly rồi redirect.
+- Listener LAN từ chối WebSocket. Điện thoại kiểm phiên bằng `setInterval`, không dùng WS.
+- QR vẽ ở client bằng `qrcode`. `lean-qr` đã cài ở server nhưng chưa dùng.
+
+Thiếu hay chưa chắc: không có văn bản AC1–AC12 chi tiết trong repo, nên danh sách trên đối chiếu theo US-50, US-51 và E12-S1 trong docs. Mỗi AC cần task t2 và t4 kiểm lại từng mục.
+
+### Kết quả
+- `npx tsc -b`: đạt.
+- `npx esbuild ... runtime.js`: đạt.
+- `npx vitest run`: 88 file, 1035 test, tất cả đạt.
+- Chưa chạy Playwright.
+
+## 13. M4 · LAN: đối chiếu với AC7–AC12 (Coder)
+
+Code LAN ở đây là bản đã merge vào main (PR #5, accace7). Theo chỉ đạo lúc 16:27, tôi giữ code đó, không viết lại, và chỉ vá ba chỗ:
+- Chọn IP (`lan-address.ts`, vẫn là hàm thuần): chỉ nhận IPv4 RFC 1918 không internal; bỏ utun, awdl, llw, bridge, vmnet, anpi, 169.254/16, 100.64/10. Thứ tự ưu tiên: interface của route mặc định (`readDefaultInterface`: `route -n get default` / `ip route`), rồi en0, rồi theo tên. Hàm `listLanAddresses` trả mọi IP dùng được. `STUDIO_LAN_HOST` vẫn ghi đè như trước.
+- Token dài 32 byte base64url (trước là 24).
+- Hai listener LAN kiểm `Host` phải đúng `<ip>:<cổng>`; sai thì trả 403 `HOST_NOT_ALLOWED`, kèm header bảo mật.
+
+Vẫn lệch so với task và research (phương án B). Đây là chọn lựa có chủ ý để không viết lại PR #5; muốn đổi thì cần một task riêng:
+- Listener LAN là `http.createServer`, tức phương án C, không phải hai NestFactory dùng chung core qua `useValue`. Lý do: chỉ đạo "không viết lại", không phải do PoC thất bại.
+- Token đi trong query (`/p/<ws>/<p>?token=`) ở mọi request. Chưa đổi sang cookie HttpOnly rồi 303, và route vẫn là `/p/`, không phải `/m/`.
+- Không có WS trên LAN, nên chưa có `lan.closed`. Điện thoại kiểm phiên định kỳ (30 giây và khi trang hiện lại). Nó chưa tự tải lại khi file đổi.
+- QR vẽ ở web bằng `qrcode`, không dùng SVG `lean-qr` từ server. Phản hồi `/api/lan` chưa có `host` và `qrSvg`, và UI chưa cho chọn khi máy có nhiều IP.
+- Chưa có kiểu `Lan*` trong `packages/contract`; web tự khai báo kiểu riêng.
+- Đếm ngược dạng `H:MM:SS` như mockup (`1:47:12`), không phải `HH:MM:SS`.
+
+### Kết quả
+- `npx tsc -b`: đạt.
+- `npx vitest run apps/server packages/contract`: 16 file, 268 test, tất cả đạt.
+
+## 14. M4 · Hồi quy toàn bộ, pilot và docs (Coder, task cuối)
+
+### Hồi quy (máy Mac này, 31/10/2026)
+
+| Lệnh | Kết quả | So với trước M4 |
+|---|---|---|
+| `npx tsc -b` | Đạt | |
+| `npm run build -w @studio/frame-runtime` (esbuild) | Đạt, `dist/runtime.js` 9,9 kB | |
+| `npx eslint .` | Đạt sau khi sửa 1 lỗi (xem dưới) | |
+| `npx vitest run` | 99 file, **1148/1148** đạt (lần chạy cuối) | Mốc 2: 558; pilot M3: 952; đầu M4 sau tích hợp: 1035. Không file test nào bị xoá; một test đổi tên `nhận đủ 10 loại tin` → `13 loại tin` |
+| `npx playwright test` (mọi project) | **302 đạt, 2 lỗi, 9 bỏ qua**, 11,8 phút. chromium 193 đạt, webkit 77 đạt, lan-desktop 16, lan-mobile 16 | Mốc 2: 181 đạt (chromium 127, webkit 54), 9 bỏ qua. 9 bỏ qua vẫn là 9 ca theo `browserName` như mục 9 |
+
+- Lần chạy vitest đầu tiên có 1 lỗi: `apps/server/test/ws.test.ts` › "server.busy" hết giờ 5 s khi cả bộ chạy song song (máy đang bận). Chạy riêng file đó 12/12 đạt; lần chạy cả bộ sau đó 1148/1148. Cùng loại với test dễ đỏ khi tải nặng ở mục 6, không phải hồi quy.
+- 2 lỗi Playwright còn lại là cùng một test ở chromium và webkit: `e12-lan.spec.ts` › "sửa file màn trong STUDIO_HOME thì thấy nội dung mới". Shell điện thoại chưa tự tải lại khi file đổi (vì LAN không có WS, mục 13). Đây là thiếu tính năng, không sửa nhỏ được: cần kênh đẩy (WS hoặc SSE trên listener LAN) hay hỏi lại phiên bản frame định kỳ. **Chưa sửa.**
+- Lần chạy đầu (chỉ chromium và webkit) có 21 lỗi và 41 test không chạy. Đã sửa như dưới, rồi chạy lại cả bộ như bảng trên.
+
+Đã sửa trong task này (lỗi hồi quy nhỏ):
+- **Trang điện thoại qua LAN không có `data-studio-theme`** (Tester phát hiện ở task E2E LAN). `App.tsx` bọc `PhonePrototype` trong `StudioThemeProvider` (theo theme hệ thống), nên nút "Thử lại", codechip và thanh điều khiển có màu token. Test "trang điện thoại qua LAN có theme Studio" giờ đạt ở cả hai trình duyệt. Đã chụp lại 4 ảnh chuẩn `phone-prototype-*` × 2 trình duyệt (bản cũ chụp lúc thiếu màu) và đã xem lại.
+- **`e3-home` chạy sau `e11`, `e12`, `e13`**: Playwright chạy file theo thứ tự tên, `e11-…` đứng trước `e3-…`, mà các spec đó tạo workspace. Test đầu của E3 cần home trống nên đỏ, và vì E3 là `serial` nên 16 test còn lại không chạy. Đã đổi tên `e2e/e3-home.spec.ts` → `e2e/e03-home.spec.ts` cùng thư mục ảnh chuẩn (nội dung giữ nguyên, thêm một dòng chú thích). Không đụng spec của Tester M4.
+- **Ảnh chuẩn cũ** của e4, e6, e7, e8 (chromium) và `lan-dialog-*` (webkit): lệch khoảng 1% do thanh trên có thêm "Chạy thử P", "Chia sẻ" và panel Page có thêm "Review v1", "Tổng quan vòng" (sample-project có `reviews/`). Đã chụp lại bằng `--update-snapshots` chỉ cho các spec này, đã xem diff và ảnh mới (`e4-frame-error`, `comment-default`, `lan-dialog-default` webkit): chỉ khác ở hai chỗ trên.
+- **ESLint**: `packages/frame-runtime/src/runtime/main.ts` `let setAccent = (_value: unknown) => {}` báo biến không dùng; đổi thành `let setAccent: (value: unknown) => void = () => {}`, không đổi hành vi.
+
+### Grep màu hex (AC23)
+
+`grep -rnE '#[0-9a-fA-F]{3,8}' apps/web/src/prototype apps/web/src/lan apps/web/src/review apps/web/src/phone apps/web/src/styles/prototype.css apps/web/src/styles/review.css`: **0 dòng** (thoát 1). Màu chỉ nằm trong `studio-tokens.json` và `tokens.css` sinh ra.
+
+### Pilot hoc-lai-o-to (AC24)
+
+Chi tiết ở `docs/pilot-notes.md` mục "Pilot M4". Tóm tắt: chạy trên bản chép `/tmp/srvtry/home`, không đụng `~/DesignStudio`. `review start` (S03, S07), `review snapshot`, `review submit` (file mẫu, verdict được tính lại thành REVISE), `check --project-wide` (1 Nên sửa C-XF-02) đều thoát đúng mã, cả cục bộ lẫn qua server. Page Review, panel Review, tổng quan vòng và Prototype hiện đúng. Chỗ vướng mới P16 đến P21, không có chỗ Chặn. **Chưa chạy trên điện thoại thật**; checklist nằm cuối mục đó (Firewall macOS, Safari iOS, cookie trên Safari iOS và Chrome Android, khoá màn hình, VPN). Log ở `/tmp/srvtry/logs/`.
+
+### Docs đã sửa ở task này
+- `docs/04` mục 5.3: thêm `checks/project-wide`, `reviews` (GET và ba POST cho CLI), `compare`, `compare/diff`, `compare/image`, `/api/lan` (GET, POST, DELETE), mã lỗi của reviews và compare, và route của listener LAN.
+- `docs/04` mục 5.4: `review.updated { project, round }` và khi nào phát; `lan.closed` ghi rõ **chưa có** cùng cách điện thoại và desktop biết LAN đã tắt.
+- `docs/04` mục 6: `review start|submit|snapshot` với tham số, đầu ra, mã thoát; dòng riêng cho `check --project-wide`; `review *` và `--project-wide` đi qua REST khi server bật.
+- `docs/04` mục 9: LAN như đã làm (listener theo IP LAN, chọn IP, token, chỉ đọc, phạm vi file), kèm đoạn so với phương án B.
+- `docs/02` mục 11: bảng phím Prototype (`P`, `←`, `R`, `Esc`) và So sánh (`1`/`2`/`3`, phím của Thanh trượt, `Esc`).
+- `docs/README.md` câu đã chốt số 2: bỏ "cần PoC với hai instance" (xem bảng dưới).
+
+### Quyết định cũ bị đổi tiền đề
+
+| Quyết định hoặc câu cũ | Tiền đề cũ | Tiền đề mới | Xử lý |
+|---|---|---|---|
+| `docs/README.md` câu 2: "LAN vẫn làm ở M4, cần PoC với hai instance (docs/04 mục 9)" | LAN chưa làm, sẽ theo research (hai NestFactory) | LAN đã merge (PR #5) bằng `http.createServer` thuần, chỉ đạo không viết lại | **Đã sửa**: "đã làm ở M4, chưa thử trên điện thoại thật" |
+| `docs/04` mục 9: "Chế độ LAN (mốc M4…)" và đề xuất ở mục 1 file này "thêm: cần PoC hai instance" | Như trên | Như trên | **Đã sửa** mục 9 theo code thật. Dòng đề xuất ở mục 1 không còn đúng, giữ lại làm lịch sử |
+| Checklist điện thoại thật của research: thử cookie HttpOnly qua iframe 4318 và ws:// sau khi khoá màn hình | Phương án B có cookie và WS trên LAN | Bản thật không có cookie, không có WS | Checklist trong `pilot-notes.md` đổi thành: thử token trong query (chế độ Riêng tư, chặn cookie, lịch sử lưu token) và kiểm lại phiên khi trang hiện lại; giữ mục cookie và ws:// để thử lại nếu sau này chuyển sang B |
+| `lean-qr` thêm vào `apps/server` lúc tích hợp (mục 12) | Research: QR SVG vẽ ở server | QR vẽ ở web bằng `qrcode` | **Đề xuất gỡ** `lean-qr` khỏi `apps/server/package.json` (không có import nào). Chưa gỡ vì phải chạy lại `npm install` và đổi lockfile ở task cuối |
+| `docs/04` mục 7 (MCP, M5): `studio_review_start`, `studio_review_submit` | CLI review chưa có, MCP sẽ định nghĩa luôn | CLI `review start|submit|snapshot` và `check --project-wide` đã có, mã thoát và JSON đã chốt | **Đề xuất**: M5 chỉ bọc lệnh có sẵn; thêm `studio_review_snapshot` và tham số `projectWide` cho `studio_check` vào danh sách. Chưa sửa (ngoài danh sách mục) |
+| `docs/06` M4 dòng LAN "(nếu chủ sản phẩm cần, xem câu hỏi mở trong README)" | Câu hỏi còn mở | Đã chốt có LAN, và đã làm | **Đề xuất** bỏ điều kiện trong ngoặc. Chưa sửa (ngoài danh sách) |
+| `docs/04` mục 10 dòng E2E: webkit chạy "US-14, US-15, US-20 đến US-22, US-30 đến US-33" | Trước M4 | `playwright.config.ts` nay chạy thêm US-50, US-51, E12 trên webkit, và có hai project `lan-desktop`, `lan-mobile` | **Đề xuất** cập nhật dòng này. Chưa sửa (ngoài danh sách) |
+| Quy ước tên file e2e (mục 9: "đặt tên e6/e7 để chạy sau e3-home") | Số epic một chữ số, thứ tự tên trùng thứ tự epic | Có e11 đến e13, sắp theo chữ thì đứng trước e3 | **Đã sửa** bằng tên `e03-home` (xem trên). Spec mới cần home trống phải đặt tên đứng trước `e03-` |
+| `docs/04` mục 2 bảng thư viện: Radix (Dialog, Popover…), `pixelmatch` + `pngjs` | Danh sách dự kiến | Đã dùng `@radix-ui/react-dialog`, `lucide-react`, `qrcode` (web), `pixelmatch`, `pngjs` (core) | **Đề xuất** thêm `qrcode` và ghi bản thực dùng. Chưa sửa |
+
+### Chưa làm / còn mở
+- ~~Điện thoại không tự tải lại khi file đổi, `lan.closed`, cookie phiên và WS trên LAN~~: đã làm ở vòng sửa review 1 (dưới).
+- Chưa thử trên điện thoại thật.
+- Chỗ vướng P16 đến P21 của pilot M4 chỉ ghi lại, chưa sửa.
+
+### Vòng sửa review 1 (LAN: AC8, AC9, AC10, AC12)
+
+**Bước 0, quyết định:** bổ sung vào code LAN của PR #5, không viết lại. Hai listener `http.createServer` với allowlist, `lan-address`, `lan-static`, `lan-project` giữ nguyên; chỉ thêm cookie phiên, WS, hợp đồng API mới và sửa shell điện thoại. Lý do: chỉ đạo lúc 16:27 là "không viết lại", còn năm finding đều major và chạm AC9, AC10, AC12, AC24. Giữ nguyên code mà chỉ sửa spec thì sẽ bỏ AC bảo mật (token trong mọi URL) và AC24 vẫn đỏ. Người dùng không tham gia nên tôi tự chốt.
+
+Đã làm theo từng finding:
+1. **Cookie phiên (AC9).** `GET /m/:ws/:p?t=` đúng token thì `Set-Cookie: studio_lan=<id>; HttpOnly; SameSite=Lax; Path=/` (không Secure) rồi 303 về `/m/:ws/:p`. Id là 32 byte ngẫu nhiên, server giữ băm trong một Set ở bộ nhớ (`LanSessionStore.openCookie`, `checkCookie`); `revoke()` xoá Set. Thiếu hay sai `t` thì 401 trả trang HTML tiếng Việt (`lan-page.ts`). Trang này giống mockup invalid-token/expired, tự chứa CSS của web build vì mọi asset đều cần cookie, và dùng script có hash trong CSP để đặt theme Studio và nút Thử lại. Shell, asset, `/api/lan/prototype`, cổng frame và runtime chỉ nhận cookie, không có thì 401; project khác 403 `LAN_PROJECT_FORBIDDEN`. Token đã bỏ khỏi path `/__lan/` (giờ là `/__lan/<ws>/<p>/…`) và khỏi query của API; `redactUrl` che `t=`.
+2. **WS LAN (AC10, AC12).** `ws://<ip>:<port>/api/lan/events` trên listener app LAN. Upgrade cần cookie hợp lệ (401) và `Origin` đúng nếu có (403). Server nhận sự kiện qua `core.on` (tham số mới `events` của `createLan`) và chỉ chuyển `frame.changed` / `project.updated` của đúng project. Khi tắt, hết hạn hay bật lại: gửi `lan.closed { reason: 'off' | 'expired' }`, chờ ghi xong (tối đa 500 ms), terminate, rồi đóng listener và xoá Set phiên. `LanOptions.ttlMs` truyền vào `LanSessionStore`.
+3. **Hợp đồng `/api/lan` (AC8).** Body `{ project: '<ws>/<p>', host? }` (`LanEnableBodySchema`). `host` phải thuộc `addresses()` (gồm `STUDIO_LAN_HOST` và `listLanAddresses`), sai thì 400 `LAN_HOST_INVALID`. Phản hồi `{ enabled, project, host, url, qrSvg, expiresAt }`, `url = …/m/<ws>/<p>?t=`, `qrSvg` sinh bằng lean-qr (`on: black`, `off: white`, `pad: 4`). GET trả thêm `addresses`; hộp thoại hiện ô chọn "Địa chỉ IP của Mac" khi có hơn một IP. Kiểu `LanEnableBody`, `LanStatusResponse`, `LanOnResponse`, `LanOffResponse`, `LanPrototypeResponse`, `LanSocketMessage` nằm trong `packages/contract/src/api.ts`. Đã gỡ `qrcode` và `@types/qrcode` khỏi `apps/web`, chạy `npm install` để cập nhật lockfile.
+4. **Shell điện thoại (AC12).** Route `/m/:ws/:p`. Iframe rộng 100%, cao bằng phần còn lại sau thanh điều khiển và safe area, đã bỏ `.phone__scale`, `transform` và `FRAME_WIDTH = 412`. `set-mode` gửi thêm `accent`. WS: nhận `frame.changed` của màn đang xem (hoặc `project.updated`) thì nạp lại iframe, giữ màn và lịch sử; nhận `lan.closed` thì chuyển sang trang hết hạn; rớt kết nối thì nối lại sau 2 s. Thêm `viewport-fit=cover` vào `apps/web/index.html`.
+
+Test đã sửa cho khớp hợp đồng mới (Tester viết, task yêu cầu sửa):
+- `apps/server/test/helpers.ts` mở link để lấy cookie (`openLink`, `withCookie`). Trong `lan-server.test.ts`, mọi request LAN đều kèm cookie. Thêm các nhóm "AC9: cookie phiên" và "AC10: kênh WS LAN": TTL 400 ms với timer thật và client WS mở sẵn; DELETE thì nhận `lan.closed off`; bật lại thì client cũ nhận `off`; sửa file thì nhận `frame.changed`, project khác không chuyển tiếp. Thêm hai test host. `lan-security.test.ts` đổi theo `redactUrl` mới.
+- `e2e/e12-lan.spec.ts` và `e2e/lan/*`: URL `/m/…?t=`, kiểm 303 và `Set-Cookie`, kiểm URL sau khi mở không còn `t`, src iframe không còn token, QR là ảnh từ `qrSvg`. Ca "token sai/thiếu" và "link cũ" kiểm 401 và đếm lần tải trang thay vì lần gọi API. Ca "tắt / bật lại khi đang xem" giờ chuyển ngay sang hết hạn nhờ WS. Thêm ca chọn IP trong `lan-dialog.desktop.spec.ts`.
+- Ảnh chuẩn `phone-prototype-*` (8 ảnh, chromium và webkit) đã chụp lại và tôi đã mở xem từng ảnh. default và app-dark: frame 1:1 rộng 390, chữ dài nhất của S01 bị cắt ở mép phải vì frame mẫu dựng cho 412, đúng yêu cầu không thu phóng. expired và invalid-token: trang do server trả, giống mockup (icon, tiêu đề, 2 bước, codechip, nút Thử lại).
+
+Quyết định cũ đổi tiền đề vì vòng này (LAN nay có cookie và WS):
+- Bảng trên, dòng `lean-qr`: nay đã dùng (QR ở server), và `qrcode` đã bị gỡ. Dòng "`docs/04` mục 2 thêm `qrcode`": đổi thành đề xuất ghi `lean-qr` (server).
+- Bảng trên, dòng checklist điện thoại thật: **đã sửa lại** `docs/pilot-notes.md` mục 3, 4, 7 về cookie qua iframe 4318, ws:// sau khi khoá màn hình và tự tải lại.
+- Mục 13 (các điểm lệch phương án B): còn lệch duy nhất ở chỗ listener vẫn là `http.createServer` chứ không phải hai NestFactory; `docs/04` mục 9 đã ghi lại.
+- Trang điện thoại vẫn kiểm phiên mỗi 30 s và khi trang hiện lại. Giữ cách này làm lưới an toàn khi WS rớt lúc khoá màn hình, chứ không phải đường chính.
+
+Kết quả chạy lại (máy Mac này, 01/11/2026):
+
+| Lệnh | Kết quả | So với lần trước |
+|---|---|---|
+| `npx tsc -b` | Đạt | |
+| `npx eslint .` | Đạt | |
+| `npx vitest run` | 99 file, **1156/1156** đạt (2 trong 4 lần chạy) | 1148 → 1156 (thêm test cookie, WS, host; không xoá test nào). 2 lần còn lại cùng đỏ 1 ca đã biết: `apps/server/test/ws.test.ts` › "server.busy" hết giờ 5 s khi cả bộ chạy song song; chạy riêng file đạt 12/12. Ca này dùng `/ws` cục bộ, không đụng code LAN |
+| `npx playwright test` (mọi project) | **305 đạt, 0 lỗi, 9 bỏ qua**, 11,5 phút. chromium 194, webkit 78, lan-desktop 17, lan-mobile 16 | 302 đạt + 2 lỗi → 305 đạt (2 ca E12 tự tải lại đã xanh, thêm 1 ca chọn IP). 9 bỏ qua vẫn như cũ |
+| Sau khi thêm `viewport-fit=cover`: build web rồi `npx playwright test e2e/e12-lan.spec.ts e2e/lan e2e/e1-tokens.spec.ts` | 52/52 đạt | |
+
+
+### Vòng sửa review 2 (race WS trên trang điện thoại)
+
+- **`apps/web/src/phone/PhonePrototype.tsx`.** Trước đây `socket.onclose` chỉ hẹn nối lại sau 2 s mà không kiểm lại phiên. Nếu LAN tắt trước khi WS kịp nối, hoặc WS đứt mà không nhận `lan.closed`, trang vẫn hiện prototype đã chết tới lần `check()` định kỳ (30 s) và thử nối lại mãi. Giờ khi `!closed` thì gọi `void check()` ngay rồi mới đặt `retry`. `check()` thất bại thì view sang `expired`, effect dọn dẹp (`ready` = false) đặt `closed` và huỷ `retry`. Callback của `retry` cũng kiểm `closed` trước khi `open()`, nên không nối lại khi view đã rời `ready`, kể cả khi `check()` chạy lâu hơn 2 s. Cờ `closed` sẵn có đóng vai cờ "view còn ready", không thêm state mới.
+- **`e2e/e12-lan.spec.ts` (`openPhone`) và `e2e/lan/phone.mobile.spec.ts` (`openPrototype`).** Đăng ký `page.waitForEvent('websocket', …/api/lan/events)` trước `goto` và chờ nó trước khi trả về. Playwright không có sự kiện "handshake xong", sự kiện `websocket` báo lúc trang tạo socket. Ca bắt tay chưa xong mà LAN đã tắt thì nay do sửa ở trên lo (onclose → check → hết hạn).
+
+Kết quả chạy lại (máy Mac này, 01/11/2026):
+
+| Lệnh | Kết quả |
+|---|---|
+| `npx tsc -b` | Đạt |
+| `npx playwright test e2e/e12-lan.spec.ts e2e/lan --repeat-each 3` | **147/147 đạt**, 2,0 phút (chromium, webkit, lan-desktop, lan-mobile; gồm `e12-lan.spec.ts:189` "tắt LAN thì trang đang xem chuyển sang hết hạn" 3 lần mỗi project) |
+| `npx vitest run apps/server` | 15 file, **203/203** đạt |

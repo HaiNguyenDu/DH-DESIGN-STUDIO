@@ -14,16 +14,25 @@ export type StudioErrorCode =
   | 'SCREEN_NOT_FOUND'
   | 'SCREEN_EXISTS'
   | 'STATUS_FORBIDDEN'
-  | 'GATE_BLOCKED';
+  | 'GATE_BLOCKED'
+  | 'ROUND_NOT_FOUND'
+  | 'ROUND_CLOSED'
+  | 'REVIEW_NOT_READY'
+  | 'REVIEW_INVALID';
 
-/** Lỗi nghiệp vụ của core. `code` ổn định để server và CLI ánh xạ sang mã HTTP hay thông báo. */
+/**
+ * Lỗi nghiệp vụ của core. `code` ổn định để server và CLI ánh xạ sang mã HTTP hay thông báo.
+ * `detail` là dữ liệu kèm theo (ví dụ `issues`, `frames`) mà server và CLI trải vào body lỗi.
+ */
 export class StudioError extends Error {
   readonly code: StudioErrorCode;
+  readonly detail: Record<string, unknown>;
 
-  constructor(code: StudioErrorCode, message: string) {
+  constructor(code: StudioErrorCode, message: string, detail: Record<string, unknown> = {}) {
     super(message);
     this.name = 'StudioError';
     this.code = code;
+    this.detail = detail;
   }
 }
 

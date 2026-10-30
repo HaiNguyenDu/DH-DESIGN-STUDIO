@@ -1,7 +1,10 @@
-import { access, mkdir, readFile, stat } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { access, mkdir, readFile, readdir, stat } from 'node:fs/promises';
+import { dirname, join, relative, sep } from 'node:path';
 import {
   FrameChecksSchema,
+  FlowsSchema,
+  FrameFactsSchema,
   FrameNodesSchema,
   ProjectSchema,
   WorkspaceSchema,
@@ -10,29 +13,43 @@ import {
   type CheckCounts,
   type Comment,
   type CommentsResponse,
+  type CompareImageQuery,
+  type CompareQuery,
+  type CompareResponse,
   type CreateCommentBody,
   type CreateProjectBody,
   type AddWaiverBody,
   type FrameChecks,
   type FrameChecksResponse,
+  type FrameFacts,
   type FrameNodes,
   type PatchCommentBody,
   type PatchProjectBody,
   type Project,
   type ProjectChecksResponse,
   type ProjectSummary,
+  type ProjectWideChecksResponse,
   type RenderErrorRecord,
+  type ReviewsResponse,
   type Screen,
   type ScreenStatus,
   type ServerEvent,
   type SnapResponse,
   type SnapshotLevelName,
+  type SnapshotReviewBody,
+  type SnapshotReviewResponse,
+  type StartReviewBody,
+  type StartReviewResponse,
+  type SubmitReviewBody,
+  type SubmitReviewResponse,
   type ViewportVisible,
   type WaivedFinding,
   type WaivedFrameChecks,
   type Workspace,
   type WorkspaceSummary,
 } from '@studio/contract';
+import { runProjectWideChecks } from '@studio/checks';
+import { PNG } from 'pngjs';
 import { ChromiumPool, RenderError, type ChromiumPoolOptions, type FrameRenderer, type RenderOutput } from '@studio/renderer';
 import { writeFileAtomic, writeJsonAtomic } from './atomic-write.js';
 import { layoutCanvas } from './canvas-layout.js';
@@ -40,12 +57,17 @@ import { frameInputsKey, hashProjectInputs } from './check-inputs.js';
 import { addCommentFileMessage, createCommentFile, setCommentFileStatus } from './comment-writer.js';
 import { commentRel, computePins, humanActor, isCommentRel, type Actor } from './comment-rules.js';
 import { GateBlockedStudioError, StudioError } from './errors.js';
+import { isReviewSnapshotRel, schemaNameFor } from './file-kinds.js';
 import { computeFrameVersion, frameIdForFile, listFrames, type FrameRecord } from './frames.js';
 import { findWaiver, gateReview, rootNodeOf, type ChecksOutcome } from './gate.js';
 import { projectDir, workspaceDir, workspacesDir } from './home.js';
 import { JobScheduler } from './job-scheduler.js';
 import { ProjectState } from './project-state.js';
 import { createProject } from './project.js';
+import { DIFF_FILL, comparePngs } from './reviews/compare.js';
+import { reviewFrameRel, reviewSnapshotRel, roundOfDirName, roundOfRel, roundRel } from './reviews/paths.js';
+import { snapshotReviewRound, startReviewRound, submitReviewFrame, type ReviewProject } from './reviews/rounds.js';
+import { listReviews } from './reviews/summary.js';
 import { addWaiverToScreen, readScreenFile, screenRel, updateScreenFile, writeScreenStatus } from './screen-files.js';
 import { appendStatusLog } from './status-log.js';
 import { DEVICES } from './templates/base-css.js';
@@ -91,6 +113,8 @@ interface ProjectRuntime {
   /** Băm đầu vào dùng chung cả project lần tính gần nhất. */
   inputs: string;
   frames: Map<string, FrameRuntime>;
+  /** Kết quả kiểm xuyên màn gần nhất, cho trang tổng quan vòng đọc mà không chạy lại. */
+  projectWide?: ProjectWideChecksResponse;
 }
 
 interface Pending {
@@ -131,11 +155,26 @@ export const snapshotPath = (dir: string, frame: string, version: string, theme:
   join(dir, '.studio', 'snapshots', frame, version, `${theme}@${level}.${level === SNAPSHOT_LEVEL ? 'png' : 'webp'}`);
 export const nodesPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'nodes', frame, version, `${theme}.json`);
 export const checksPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'checks', frame, version, `${theme}.json`);
+/** Số đo cho luật xuyên màn; chỉ có ở theme đầu của project. */
+export const factsPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'facts', frame, version, `${theme}.json`);
+/** Ảnh diff của kiểu so sánh Khác biệt: theo cặp phiên bản, theme app và theme Studio (màu tô). */
+export const compareDiffPath = (dir: string, frame: string, a: string, b: string, theme: string, scheme: string) =>
+  join(dir, '.studio', 'compare', frame, `${a}-${b}`, `${theme}@${scheme}.png`);
 
 const errorRecord = (error: unknown, fallbackFile: string): RenderErrorRecord =>
   error instanceof RenderError
     ? { code: error.code, file: error.file, message: error.message }
     : { code: 'RENDER_FAILED', file: fallbackFile, message: (error as Error).message };
+
+/** Luồng prototype của project; file thiếu, hỏng hoặc sai schema thì không có luồng nào (Studio vẫn chạy bình thường). */
+const readFlows = (dir: string) => {
+  try {
+    const parsed = FlowsSchema.safeParse(JSON.parse(readFileSync(join(dir, 'flows', 'flows.json'), 'utf8')));
+    return parsed.success ? parsed.data.flows : [];
+  } catch {
+    return [];
+  }
+};
 
 /**
  * Lõi thuần TS của Studio, tạo ngoài Nest: index trong bộ nhớ, watcher chokidar, hàng đợi renderer và
@@ -310,7 +349,7 @@ export class StudioCore {
         };
       }),
     }));
-    return { project: runtime.state.ref, name: project.name, theme, themes: [...project.themes], pages, errors: runtime.state.errors() };
+    return { project: runtime.state.ref, name: project.name, theme, themes: [...project.themes], pages, flows: readFlows(runtime.state.dir), errors: runtime.state.errors() };
   }
 
   /** Kết quả kiểm của phiên bản hiện tại ở một theme. `waived` và `counts` tính lúc đọc từ miễn trừ hiện có trong `screen.json`. */
@@ -593,6 +632,53 @@ export class StudioCore {
     return { frame: frameId, version: null, theme: chosen, status: 'error', error: { code: 'RENDER_FAILED', file: frame.file, message: 'Frame liên tục đổi trong lúc chụp' } };
   }
 
+  /**
+   * Kiểm xuyên màn (docs/05 mục 1.8) trên số đo ở theme đầu của mọi frame màn hình. Frame chưa có số đo của phiên bản
+   * hiện tại thì xếp việc vẽ vào hàng đợi renderer và chờ. Kết quả được giữ lại cho `getProjectWideChecks`.
+   */
+  async runProjectWideChecks(workspace: string, slug: string): Promise<ProjectWideChecksResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const theme = this.#validTheme(runtime, undefined);
+    const frames = listFrames(runtime.state).filter((frame) => frame.kind !== 'system');
+    const outcomes = await Promise.all(frames.map(async (frame) => ({ frame: frame.id, outcome: await this.#ensureFacts(runtime, frame.id, theme) })));
+    const facts: FrameFacts[] = [];
+    const errors: NonNullable<ProjectWideChecksResponse['errors']> = [];
+    for (const { frame, outcome } of outcomes) {
+      if ('error' in outcome) errors.push({ frame, ...outcome.error });
+      else facts.push(outcome.facts);
+    }
+    const result = await runProjectWideChecks({ projectDir: runtime.state.dir, frames: frames.map((frame) => frame.id), facts });
+    const response: ProjectWideChecksResponse = { project: runtime.state.ref, theme, ranAt: new Date().toISOString(), ...result, ...(errors.length > 0 && { errors }) };
+    runtime.projectWide = response;
+    return response;
+  }
+
+  /** Kết quả kiểm xuyên màn gần nhất của project; chưa chạy lần nào thì `null`. */
+  getProjectWideChecks(workspace: string, slug: string): ProjectWideChecksResponse | null {
+    return this.#requireProject(workspace, slug).projectWide ?? null;
+  }
+
+  /** Số đo của phiên bản hiện tại; kết quả kiểm đã có mà thiếu file số đo (cache cũ) thì vẽ lại hẳn. */
+  async #ensureFacts(runtime: ProjectRuntime, frameId: string, theme: Theme): Promise<{ facts: FrameFacts } | { error: RenderErrorRecord }> {
+    const ref = runtime.state.ref;
+    for (let attempt = 0; attempt < MAX_CHECK_ATTEMPTS; attempt += 1) {
+      const outcome = await this.#ensureChecks(runtime, frameId, theme);
+      if (outcome.status === 'error') return { error: outcome.error };
+      const { version } = outcome.checks;
+      try {
+        const parsed = FrameFactsSchema.safeParse(JSON.parse(await readFile(factsPath(runtime.state.dir, frameId, version, theme), 'utf8')));
+        if (parsed.success && parsed.data.version === version) return { facts: parsed.data };
+      } catch {
+        // Chưa có file số đo: vẽ lại bên dưới.
+      }
+      const known = runtime.frames.get(frameId);
+      if (!known || known.version !== version || known.inputs === null) continue;
+      await this.#enqueueAndWait({ key: `${ref}|${frameId}|${theme}`, ref, frameId, version, inputs: known.inputs, theme, force: true, warmup: false, announce: true });
+    }
+    const file = this.#requireFrame(runtime, frameId).file;
+    return { error: { code: 'RENDER_FAILED', file, message: 'Renderer không trả số đo xuyên màn cho phiên bản hiện tại' } };
+  }
+
   #requireFrame(runtime: ProjectRuntime, frameId: string): FrameRecord {
     const frame = listFrames(runtime.state).find((candidate) => candidate.id === frameId);
     if (!frame) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frameId}" trong project`);
@@ -637,6 +723,101 @@ export class StudioCore {
   #settle(key: string): void {
     for (const resolve of this.#waiters.get(key) ?? []) resolve();
     this.#waiters.delete(key);
+  }
+
+  // ---- E13: vòng review ------------------------------------------------------------------------------
+
+  /** Mọi vòng review, verdict tính lại lúc đọc. */
+  listReviews(workspace: string, slug: string): Promise<ReviewsResponse> {
+    return listReviews(this.#requireProject(workspace, slug).state);
+  }
+
+  async startReview(workspace: string, slug: string, body: StartReviewBody): Promise<StartReviewResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const result = await startReviewRound(this.#reviewProject(runtime), body);
+    await this.#syncReviews(runtime, [roundRel(result.round.round), ...result.closed.map(roundRel)]);
+    return result;
+  }
+
+  async submitReview(workspace: string, slug: string, body: SubmitReviewBody): Promise<SubmitReviewResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const result = await submitReviewFrame(this.#reviewProject(runtime), body);
+    await this.#syncReviews(runtime, [reviewFrameRel(result.round, result.frame)]);
+    return result;
+  }
+
+  /** Chép ảnh 2x vào vòng; frame chưa có ảnh trong `.studio/` thì chụp bằng renderer của server (cùng hàng đợi). */
+  async snapshotReview(workspace: string, slug: string, body: SnapshotReviewBody): Promise<SnapshotReviewResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const result = await snapshotReviewRound(this.#reviewProject(runtime), body, async (frame, theme) => {
+      const snap = await this.snapFrame(workspace, slug, frame.id, theme);
+      if (snap.status === 'ready' && snap.png && snap.version) return { version: snap.version, png: Buffer.from(snap.png['2x'], 'base64') };
+      return { error: snap.error ?? { code: 'RENDER_FAILED', file: frame.file, message: 'Không chụp được frame' } };
+    });
+    if (result.images.length > 0) await this.#syncReviews(runtime, [], [result.round]);
+    return result;
+  }
+
+  /** So hai phiên bản của frame bằng pixelmatch (E13-S3); ảnh diff ghi vào `.studio/compare/` cho route ảnh đọc lại. */
+  async compare(workspace: string, slug: string, query: CompareQuery): Promise<Omit<CompareResponse, 'diffUrl'>> {
+    const runtime = this.#requireProject(workspace, slug);
+    const theme = this.#validTheme(runtime, query.theme);
+    const { dir } = runtime.state;
+    const scheme = query.scheme ?? 'light';
+    const [a, b] = await Promise.all([this.#compareSnapshot(dir, query.frame, query.a, theme), this.#compareSnapshot(dir, query.frame, query.b, theme)]);
+    const { diff, ...stats } = comparePngs(a, b, DIFF_FILL[scheme]);
+    const file = compareDiffPath(dir, query.frame, query.a, query.b, theme, scheme);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFileAtomic(file, PNG.sync.write(diff));
+    return { project: runtime.state.ref, frame: query.frame, a: query.a, b: query.b, theme, ...stats };
+  }
+
+  /** Đường dẫn ảnh diff; chưa có trong `.studio/compare/` thì so ngay rồi trả. */
+  async getCompareDiffFile(workspace: string, slug: string, query: CompareQuery): Promise<string> {
+    const runtime = this.#requireProject(workspace, slug);
+    const theme = this.#validTheme(runtime, query.theme);
+    const file = compareDiffPath(runtime.state.dir, query.frame, query.a, query.b, theme, query.scheme ?? 'light');
+    if (!(await access(file).then(() => true, () => false))) await this.compare(workspace, slug, query);
+    return file;
+  }
+
+  /** Ảnh 2x của một phiên bản cho lớp phủ So sánh, tìm cùng thứ tự với `compare`. */
+  async getCompareImageFile(workspace: string, slug: string, query: CompareImageQuery): Promise<string> {
+    const runtime = this.#requireProject(workspace, slug);
+    return this.#compareSnapshotFile(runtime.state.dir, query.frame, query.version, this.#validTheme(runtime, query.theme));
+  }
+
+  /** Ảnh 2x để so: ảnh đã chốt trong `reviews/round-NN/snapshots/` (vòng mới nhất trước), rồi tới `.studio/snapshots/`. */
+  async #compareSnapshotFile(dir: string, frame: string, version: string, theme: Theme): Promise<string> {
+    const rounds = (await readdir(join(dir, 'reviews')).catch(() => []))
+      .flatMap((name) => roundOfDirName(name) ?? [])
+      .sort((x, y) => y - x);
+    const candidates = [...rounds.map((round) => join(dir, reviewSnapshotRel(round, frame, version, theme))), snapshotPath(dir, frame, version, theme, SNAPSHOT_LEVEL)];
+    for (const file of candidates) {
+      if (await access(file).then(() => true, () => false)) return file;
+    }
+    throw new StudioError('SNAPSHOT_NOT_FOUND', `Chưa có ảnh 2x của ${frame} ở phiên bản ${version}, theme ${theme}`);
+  }
+
+  async #compareSnapshot(dir: string, frame: string, version: string, theme: Theme): Promise<PNG> {
+    return PNG.sync.read(await readFile(await this.#compareSnapshotFile(dir, frame, version, theme)));
+  }
+
+  #reviewProject(runtime: ProjectRuntime): ReviewProject {
+    const { state } = runtime;
+    return { ref: state.ref, dir: state.dir, project: state.project as Project, frames: listFrames(state), fallback: (rel) => state.file(rel) };
+  }
+
+  /**
+   * Đọc ngay các file review vừa ghi vào index rồi phát `review.updated` cho từng vòng đổi, để GET ngay sau lệnh CLI thấy bản mới.
+   * Watcher bắt lại chính các file này sau đó không thấy gì đổi nên không phát lại.
+   */
+  async #syncReviews(runtime: ProjectRuntime, rels: string[], rounds: number[] = []): Promise<void> {
+    await this.#serialize(runtime.state.ref, async () => {
+      const touched = new Set(rounds);
+      for (const rel of rels) if (await runtime.state.refresh(rel)) touched.add(roundOfRel(rel) as number);
+      for (const round of touched) this.#emit({ event: 'review.updated', data: { project: runtime.state.ref, round } });
+    });
   }
 
   // ---- Client đang xem gì -----------------------------------------------------------------------------
@@ -741,11 +922,15 @@ export class StudioCore {
     const { state } = runtime;
 
     let changed = false;
+    const reviewRounds = new Set<number>();
     if (pending.rescan) changed = await state.rescan();
     else {
       for (const rel of pending.rels) {
         if (isCommentRel(rel)) await this.#syncComment(runtime, rel, initial);
-        else changed = (await state.refresh(rel)) || changed;
+        else if (roundOfRel(rel) !== undefined) {
+          // File JSON chỉ tính khi bản hợp lệ hoặc lỗi của nó đổi; file khác (ảnh chốt) đổi là vòng đổi.
+          if ((await state.refresh(rel)) || !schemaNameFor(rel)) reviewRounds.add(roundOfRel(rel) as number);
+        } else changed = (await state.refresh(rel)) || changed;
       }
     }
 
@@ -760,12 +945,14 @@ export class StudioCore {
       runtime.errorSignature = errorSignature;
       if (!initial) this.#emit({ event: 'project.error', data: { project: key, errors: state.errors() } });
     }
+    if (!initial) for (const round of reviewRounds) this.#emit({ event: 'review.updated', data: { project: key, round } });
 
     if (!project) {
       runtime.frames.clear();
       return;
     }
-    await this.#refreshFrames(key, runtime, project, pending.rels, initial);
+    const frameRels = new Set([...pending.rels].filter((rel) => !isReviewSnapshotRel(rel)));
+    await this.#refreshFrames(key, runtime, project, frameRels, initial);
   }
 
   async #refreshFrames(key: string, runtime: ProjectRuntime, project: Project, rels: Set<string>, initial: boolean): Promise<void> {
@@ -921,6 +1108,7 @@ export class StudioCore {
           width,
           height,
           colorOnly: job.theme !== themes[0],
+          facts: job.theme === themes[0],
           ...(job.capture && { png1x: true }),
         });
         const stored: FrameChecks = { ...output.checks, inputs: job.inputs };
@@ -930,6 +1118,11 @@ export class StudioCore {
         await writeJsonAtomic(checks, stored);
         await mkdir(join(nodes, '..'), { recursive: true });
         await writeJsonAtomic(nodes, output.nodes);
+        if (output.facts) {
+          const facts = factsPath(dir, frame.id, job.version, job.theme);
+          await mkdir(join(facts, '..'), { recursive: true });
+          await writeJsonAtomic(facts, output.facts);
+        }
         result = this.#okResult(frame.id, job, stored);
         rendered = true;
         job.capture?.(output);

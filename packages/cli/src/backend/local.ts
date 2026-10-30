@@ -1,7 +1,19 @@
 import { constants } from 'node:os';
 import { join } from 'node:path';
-import type { RenderErrorRecord, Screen, ScreenStatus } from '@studio/contract';
-import { DEVICES } from '@studio/checks';
+import type {
+  FrameFacts,
+  ProjectWideChecksResponse,
+  RenderErrorRecord,
+  Screen,
+  ScreenStatus,
+  SnapshotReviewBody,
+  SnapshotReviewResponse,
+  StartReviewBody,
+  StartReviewResponse,
+  SubmitReviewBody,
+  SubmitReviewResponse,
+} from '@studio/contract';
+import { DEVICES, runProjectWideChecks } from '@studio/checks';
 import {
   GateBlockedStudioError,
   StudioError,
@@ -10,9 +22,13 @@ import {
   gateReview,
   readScreenFile,
   screenRel,
+  snapshotReviewRound,
+  startReviewRound,
+  submitReviewFrame,
   writeScreenStatus,
   type Actor,
   type FrameRecord,
+  type ReviewProject,
 } from '@studio/core';
 import { ChromiumPool, RenderError, type FrameRenderer, type RenderOutput } from '@studio/renderer';
 import { createLimiter } from '../limit.js';
@@ -63,7 +79,7 @@ export class LocalBackend implements ProjectBackend {
 
   async check(frame: string, theme: Theme): Promise<CheckOutcome> {
     const record = this.#frame(frame);
-    const rendered = await this.#render(record, theme, false);
+    const rendered = await this.#render(record, theme);
     if ('error' in rendered) return { status: 'error', error: rendered.error };
     const waivers = this.#waivers(record);
     const counts = { block: 0, should: 0, hint: 0 };
@@ -77,11 +93,27 @@ export class LocalBackend implements ProjectBackend {
 
   async snap(frame: string, theme: Theme): Promise<SnapOutcome> {
     const record = this.#frame(frame);
-    const rendered = await this.#render(record, theme, true);
+    const rendered = await this.#render(record, theme, { png1x: true });
     if ('error' in rendered) return { status: 'error', error: rendered.error };
     const { output, version } = rendered;
     if (!output.png1x) return { status: 'error', error: { code: 'RENDER_FAILED', file: record.file, message: 'Renderer không trả ảnh 1x' } };
     return { status: 'ready', version, png1x: output.png1x, png2x: output.images['2x'] };
+  }
+
+  /** Vẽ mọi frame màn hình ở theme đầu kèm số đo xuyên màn, rồi chạy luật C-XF như server. */
+  async checkProjectWide(): Promise<ProjectWideChecksResponse> {
+    const theme = this.local.project.themes[0] as Theme;
+    const frames = this.local.frames.filter((frame) => frame.kind !== 'system');
+    const rendered = await Promise.all(frames.map(async (record) => ({ record, rendered: await this.#render(record, theme, { facts: true }) })));
+    const facts: FrameFacts[] = [];
+    const errors: NonNullable<ProjectWideChecksResponse['errors']> = [];
+    for (const { record, rendered: result } of rendered) {
+      if ('error' in result) errors.push({ frame: record.id, ...result.error });
+      else if (result.output.facts) facts.push(result.output.facts);
+      else errors.push({ frame: record.id, code: 'RENDER_FAILED', file: record.file, message: 'Renderer không trả số đo xuyên màn' });
+    }
+    const result = await runProjectWideChecks({ projectDir: this.local.dir, frames: frames.map((frame) => frame.id), facts });
+    return { project: this.ref, theme, ranAt: new Date().toISOString(), ...result, ...(errors.length > 0 && { errors }) };
   }
 
   async setStatus(frame: string, status: ScreenStatus): Promise<StatusResult> {
@@ -107,6 +139,27 @@ export class LocalBackend implements ProjectBackend {
     return { frame, status: screen.status, updatedAt: screen.updatedAt };
   }
 
+  startReview(body: StartReviewBody): Promise<StartReviewResponse> {
+    return startReviewRound(this.#reviewProject(), body);
+  }
+
+  submitReview(body: SubmitReviewBody): Promise<SubmitReviewResponse> {
+    return submitReviewFrame(this.#reviewProject(), body);
+  }
+
+  /** Ảnh chưa có trong `.studio/` thì chụp bằng renderer cục bộ (không ghi `.studio/`). */
+  snapshotReview(body: SnapshotReviewBody): Promise<SnapshotReviewResponse> {
+    return snapshotReviewRound(this.#reviewProject(), body, async (frame, theme) => {
+      const outcome = await this.snap(frame.id, theme);
+      return outcome.status === 'ready' ? { version: outcome.version, png: outcome.png2x } : { error: outcome.error };
+    });
+  }
+
+  #reviewProject(): ReviewProject {
+    const { dir, project, frames, state } = this.local;
+    return { ref: this.ref, dir, project, frames, fallback: (rel) => state.file(rel) };
+  }
+
   close(): Promise<void> {
     for (const signal of EXIT_SIGNALS) process.off(signal, this.#onSignal);
     return this.#renderer.close();
@@ -123,7 +176,7 @@ export class LocalBackend implements ProjectBackend {
   }
 
   /** Chụp và kiểm một (frame, theme). Theme đầu của project chạy đủ luật, theme sau chỉ luật phụ thuộc màu (như server). */
-  #render(record: FrameRecord, theme: Theme, png1x: boolean): Promise<Rendered> {
+  #render(record: FrameRecord, theme: Theme, extra: { png1x?: boolean; facts?: boolean } = {}): Promise<Rendered> {
     return this.#limit(async () => {
       const { dir, project } = this.local;
       const version = await computeFrameVersion(dir, record);
@@ -140,7 +193,7 @@ export class LocalBackend implements ProjectBackend {
           width,
           height,
           colorOnly: theme !== project.themes[0],
-          ...(png1x && { png1x }),
+          ...extra,
         });
         return { version, output };
       } catch (error) {

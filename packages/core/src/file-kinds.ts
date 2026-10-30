@@ -19,3 +19,6 @@ const KINDS: [RegExp, FileSchemaName][] = [
 
 /** Schema của một file JSON trong project, theo đường dẫn tương đối kiểu POSIX (docs/03 mục 1). Không có thì file không được kiểm. */
 export const schemaNameFor = (rel: string): FileSchemaName | undefined => KINDS.find(([pattern]) => pattern.test(rel))?.[1];
+
+/** Ảnh chốt của vòng review (`reviews/round-NN/snapshots/...`): không phải nguồn của frame nào, sửa nó không đổi frame. */
+export const isReviewSnapshotRel = (rel: string): boolean => /^reviews\/[^/]+\/snapshots\//.test(rel);

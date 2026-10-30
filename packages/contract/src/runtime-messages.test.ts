@@ -23,8 +23,8 @@ describe('AC8: acceptRuntimeMessage', () => {
     expect(acceptRuntimeMessage(event(), from)).toEqual(ready);
   });
 
-  it('nhận đủ 10 loại tin runtime → app', () => {
-    for (const type of ['ready', 'error', 'hover', 'select', 'inspect', 'anchor-hit', 'anchors-resolved', 'wheel', 'gesture', 'key']) {
+  it('nhận đủ 13 loại tin runtime → app', () => {
+    for (const type of ['ready', 'error', 'hover', 'select', 'inspect', 'anchor-hit', 'anchors-resolved', 'nav', 'dead-click', 'hotspots', 'wheel', 'gesture', 'key']) {
       expect(acceptRuntimeMessage(event({ data: { ...ready, type } }), from), type).not.toBeNull();
     }
   });
@@ -69,6 +69,17 @@ describe('AC8: acceptAppMessage (phía runtime)', () => {
   it('appMessage dựng đúng phong bì và được nhận lại', () => {
     expect(theme).toEqual({ source: APP_SOURCE, version: RUNTIME_PROTOCOL_VERSION, type: 'set-theme', theme: 'dark' });
     expect(acceptAppMessage({ origin: APP_ORIGIN, source: parent, data: theme }, parent, APP_ORIGIN)).toEqual(theme);
+  });
+
+  it('nhận set-mode prototype', () => {
+    const message = appMessage('set-mode', { mode: 'prototype' });
+    expect(acceptAppMessage({ origin: APP_ORIGIN, source: parent, data: message }, parent, APP_ORIGIN)).toEqual(message);
+  });
+
+  it('set-mode prototype mang theo màu accent của Studio', () => {
+    const message = appMessage('set-mode', { mode: 'prototype', accent: '#2F6BFF' });
+    expect(message).toEqual({ source: APP_SOURCE, version: RUNTIME_PROTOCOL_VERSION, type: 'set-mode', mode: 'prototype', accent: '#2F6BFF' });
+    expect(acceptAppMessage({ origin: APP_ORIGIN, source: parent, data: message }, parent, APP_ORIGIN)).toEqual(message);
   });
 
   it('bỏ tin sai origin, sai cửa sổ, sai source, khác version, type lạ', () => {

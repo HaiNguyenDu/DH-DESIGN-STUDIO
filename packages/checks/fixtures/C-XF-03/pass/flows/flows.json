@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "flows": [
+    {
+      "id": "chinh",
+      "name": "Chính",
+      "start": "S01"
+    },
+    {
+      "id": "phu",
+      "name": "Phụ",
+      "start": "S03"
+    }
+  ]
+}

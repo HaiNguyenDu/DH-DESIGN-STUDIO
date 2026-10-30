@@ -1,4 +1,15 @@
-import type { RenderErrorRecord, ScreenStatus, WaivedFrameChecks } from '@studio/contract';
+import type {
+  ProjectWideChecksResponse,
+  RenderErrorRecord,
+  ScreenStatus,
+  SnapshotReviewBody,
+  SnapshotReviewResponse,
+  StartReviewBody,
+  StartReviewResponse,
+  SubmitReviewBody,
+  SubmitReviewResponse,
+  WaivedFrameChecks,
+} from '@studio/contract';
 
 export type Theme = 'light' | 'dark';
 
@@ -30,7 +41,15 @@ export interface ProjectBackend {
   info(): Promise<ProjectInfo>;
   check(frame: string, theme: Theme): Promise<CheckOutcome>;
   snap(frame: string, theme: Theme): Promise<SnapOutcome>;
+  /** Kiểm xuyên màn C-XF-01 đến C-XF-04 trên mọi frame màn hình ở theme đầu. */
+  checkProjectWide(): Promise<ProjectWideChecksResponse>;
   /** Sang `in-review` phải qua cổng chặn: còn lỗi Chặn chưa miễn trừ thì ném `GateBlockedStudioError`. */
   setStatus(frame: string, status: ScreenStatus): Promise<StatusResult>;
+  /** Mở vòng review: frame không có ném `FRAME_NOT_FOUND`, màn chưa `in-review` ném `REVIEW_NOT_READY`. */
+  startReview(body: StartReviewBody): Promise<StartReviewResponse>;
+  /** Ghi kết quả reviewer: sai schema hay frame lệch ném `REVIEW_INVALID` kèm `issues`, vòng đã đóng ném `ROUND_CLOSED`. */
+  submitReview(body: SubmitReviewBody): Promise<SubmitReviewResponse>;
+  /** Chép ảnh 2x của vòng vào `reviews/round-NN/snapshots/`, chụp những ảnh chưa có. */
+  snapshotReview(body: SnapshotReviewBody): Promise<SnapshotReviewResponse>;
   close(): Promise<void>;
 }

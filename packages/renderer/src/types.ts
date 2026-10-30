@@ -1,4 +1,4 @@
-import type { FrameChecks, FrameNodes, RenderErrorRecord, SnapshotLevelName } from '@studio/contract';
+import type { FrameChecks, FrameFacts, FrameNodes, RenderErrorRecord, SnapshotLevelName } from '@studio/contract';
 
 export interface RenderRequest {
   frame: string;
@@ -15,6 +15,8 @@ export interface RenderRequest {
   colorOnly?: boolean;
   /** Xuất thêm PNG 1x (cho `studio snap`) vào `RenderOutput.png1x`. */
   png1x?: boolean;
+  /** Đo số liệu cho luật xuyên màn (`collectFrameFacts`) vào `RenderOutput.facts`. Core đặt ở theme đầu của project. */
+  facts?: boolean;
 }
 
 export interface RenderOutput {
@@ -25,6 +27,8 @@ export interface RenderOutput {
   checks: FrameChecks;
   /** Bản đồ node (AC20). Core coi kết quả là đủ chỉ khi có cả ảnh, checks và nodes. */
   nodes: FrameNodes;
+  /** Có khi request đặt `facts`. */
+  facts?: FrameFacts;
 }
 
 export type RenderErrorCode = RenderErrorRecord['code'];

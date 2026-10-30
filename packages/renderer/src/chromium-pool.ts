@@ -1,7 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runChecks } from '@studio/checks';
+import { collectFrameFacts, runChecks } from '@studio/checks';
 import { injectRuntime, RUNTIME_ROUTE, runtimeFile } from '@studio/frame-runtime';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { collectNodes } from './node-map.js';
@@ -154,8 +154,9 @@ export class ChromiumPool implements FrameRenderer {
         projectDir: request.projectDir,
         ...(request.colorOnly !== undefined && { colorOnly: request.colorOnly }),
       });
+      const facts = request.facts ? await collectFrameFacts(page, ref) : undefined;
       const images = await buildSnapshotImages(png, request.width, request.height);
-      return { images, ...(request.png1x && { png1x: await buildPng1x(png, request.width, request.height) }), checks, nodes };
+      return { images, ...(request.png1x && { png1x: await buildPng1x(png, request.width, request.height) }), checks, nodes, ...(facts && { facts }) };
     })();
 
     try {

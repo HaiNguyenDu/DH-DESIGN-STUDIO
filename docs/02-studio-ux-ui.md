@@ -268,6 +268,23 @@ Chỉ animate `transform` và `opacity` (cộng `width`, `height` của overlay 
 | `Esc` | Thoát chế độ hoặc bỏ chọn |
 | `?` | Bảng phím tắt |
 
+Trong lớp phủ Prototype (nhận cả khi focus nằm trong iframe; phím tắt canvas bị chặn khi lớp phủ mở):
+
+| Phím | Việc |
+|---|---|
+| `P` | Mở Prototype: frame đang chọn, không chọn thì `start` của luồng đầu trong `flows.json`, không có luồng thì frame đầu |
+| `←` | Lùi lịch sử (chuyển cảnh ngược) |
+| `R` | Về màn đầu |
+| `Esc` | Thoát, khôi phục camera và frame đã chọn |
+
+Trong lớp phủ So sánh phiên bản (page Review):
+
+| Phím | Việc |
+|---|---|
+| `1` / `2` / `3` | Cạnh nhau / Thanh trượt / Khác biệt |
+| `←` `→` (`⇧` bước 10%), `Home`, `End` | Dời vạch khi tay nắm Thanh trượt đang focus |
+| `Esc` | Đóng, trả focus về nút "So sánh phiên bản" |
+
 `?` mở hộp thoại liệt kê phím tắt theo nhóm.
 
 ## 12. Trạng thái phải thiết kế

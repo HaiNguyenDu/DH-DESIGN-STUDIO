@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "code": "S07",
+  "name": "Chi tiết bài học",
+  "section": "theory",
+  "device": "android-medium",
+  "status": "draft",
+  "order": 70,
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

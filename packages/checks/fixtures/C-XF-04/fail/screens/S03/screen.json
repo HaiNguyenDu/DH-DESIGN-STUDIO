@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "code": "S03",
+  "name": "Màn thứ ba",
+  "section": "sample",
+  "device": "android-medium",
+  "status": "draft",
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

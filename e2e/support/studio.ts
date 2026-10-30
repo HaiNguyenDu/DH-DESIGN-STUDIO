@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import type { ReviewFrame, ReviewRound } from '@studio/contract';
 import { API_PORT, E2E_HOME, REPO, SAMPLE } from './env.js';
 
 const run = promisify(execFile);
@@ -19,9 +20,10 @@ export async function ensureWorkspace(slug: string, name: string): Promise<void>
   if (!existing.json.some((workspace) => workspace.slug === slug)) await request('POST', '/api/workspaces', { name, slug });
 }
 
-/** Chép sample-project vào workspace và chờ server thấy đủ frame. */
-export async function seedSample(workspace: string, project: string): Promise<void> {
-  await cp(SAMPLE, projectDir(workspace, project), { recursive: true });
+/** Chép sample-project vào workspace và chờ server thấy đủ frame. `reviews: false` bỏ thư mục `reviews/` (project chưa có vòng review). */
+export async function seedSample(workspace: string, project: string, { reviews = true } = {}): Promise<void> {
+  const skip = join(SAMPLE, 'reviews');
+  await cp(SAMPLE, projectDir(workspace, project), { recursive: true, filter: (source) => reviews || (source !== skip && !source.startsWith(`${skip}/`)) });
   await waitFor(async () => {
     const canvas = await request<{ pages: Array<{ frames: unknown[] }> }>('GET', `/api/projects/${workspace}/${project}/canvas`);
     return canvas.status === 200 && canvas.json.pages.some((page) => page.frames.length > 0);
@@ -58,6 +60,20 @@ export async function waitFor(probe: () => Promise<boolean>, { timeoutMs = 20_00
 /** Chạy CLI `studio` thật với STUDIO_HOME của e2e (project do agent tạo từ ngoài). */
 export async function cli(args: string[]): Promise<{ stdout: string }> {
   return run('node', [join(REPO, 'packages/cli/dist/bin.js'), ...args], { env: { ...process.env, STUDIO_HOME: E2E_HOME } });
+}
+
+export const reviewRoundDir = (workspace: string, project: string, round = 1) => join(projectDir(workspace, project), 'reviews', `round-${String(round).padStart(2, '0')}`);
+
+/** Đọc thẳng `round.json` và `frames/*.json` của một vòng trong bản chép (không qua server). */
+export async function readReviewRound(workspace: string, project: string, round = 1): Promise<{ round: ReviewRound; frames: Map<string, ReviewFrame> }> {
+  const dir = reviewRoundDir(workspace, project, round);
+  const meta = JSON.parse(await readFile(join(dir, 'round.json'), 'utf8')) as ReviewRound;
+  const frames = new Map<string, ReviewFrame>();
+  for (const name of (await readdir(join(dir, 'frames'))).filter((file) => file.endsWith('.json'))) {
+    const review = JSON.parse(await readFile(join(dir, 'frames', name), 'utf8')) as ReviewFrame;
+    frames.set(review.frame, review);
+  }
+  return { round: meta, frames };
 }
 
 export async function writeProjectFile(workspace: string, project: string, rel: string, content: string): Promise<void> {

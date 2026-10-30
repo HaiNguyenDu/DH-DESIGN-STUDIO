@@ -18,14 +18,18 @@ const STATUS: Record<StudioErrorCode, number> = {
   SCREEN_EXISTS: 409,
   STATUS_FORBIDDEN: 403,
   GATE_BLOCKED: 409,
+  ROUND_NOT_FOUND: 404,
+  ROUND_CLOSED: 409,
+  REVIEW_NOT_READY: 409,
+  REVIEW_INVALID: 400,
 };
 
-/** Lỗi nghiệp vụ của core → `{ statusCode, code, message }` với mã HTTP tương ứng; `GATE_BLOCKED` kèm `counts` theo theme và `blocking`. */
+/** Lỗi nghiệp vụ của core → `{ statusCode, code, message }` với mã HTTP tương ứng, kèm `detail` của lỗi; `GATE_BLOCKED` kèm `counts` theo theme và `blocking`. */
 @Catch(StudioError)
 export class StudioErrorFilter implements ExceptionFilter<StudioError> {
   catch(error: StudioError, host: ArgumentsHost): void {
     const statusCode = STATUS[error.code];
-    const detail = error instanceof GateBlockedStudioError ? { counts: error.counts, blocking: error.blocking } : {};
+    const detail = error instanceof GateBlockedStudioError ? { counts: error.counts, blocking: error.blocking } : error.detail;
     host.switchToHttp().getResponse<FastifyReply>().status(statusCode).send({ statusCode, code: error.code, message: error.message, ...detail });
   }
 }

@@ -236,6 +236,26 @@ describe('AC15: canvas, kiểm, ảnh chụp (E5)', () => {
     expect(status('S07@het-gio')).toBe(status('S07'));
   });
 
+  it('GET /api/projects/:ws/:p/canvas: flows đọc từ flows/flows.json; thiếu, hỏng hoặc sai schema thì mảng rỗng', async () => {
+    const flowsOf = async () => (await api(`/api/projects/${REF}/canvas`)).json<{ flows: Array<{ id: string; name: string; start: string }> }>().flows;
+    const file = join(dir, 'flows', 'flows.json');
+    const original = await readFile(file, 'utf8');
+    try {
+      expect(await flowsOf()).toEqual([
+        expect.objectContaining({ id: 'onboarding', start: 'S01' }),
+        expect.objectContaining({ id: 'mock-exam', start: 'S06' }),
+      ]);
+      await writeFile(file, '{ không phải json');
+      expect(await flowsOf()).toEqual([]);
+      await writeFile(file, JSON.stringify({ schemaVersion: 1, flows: [{ id: 'x', name: 'X', start: 'không-phải-id-frame' }] }));
+      expect(await flowsOf()).toEqual([]);
+      await rm(file);
+      expect(await flowsOf()).toEqual([]);
+    } finally {
+      await writeFile(file, original);
+    }
+  });
+
   it('GET /api/projects/:ws/:p/canvas: project lạ 404', async () => {
     const res = await api(`/api/projects/${WS}/khong-co/canvas`);
     expect(res.status).toBe(404);

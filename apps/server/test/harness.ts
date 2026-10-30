@@ -3,7 +3,7 @@ import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createWorkspace, projectDir } from '@studio/core';
-import type { CheckFinding, FrameNodes } from '@studio/contract';
+import type { CheckFinding, FrameFacts, FrameNodes } from '@studio/contract';
 import type { FrameRenderer, RenderOutput, RenderRequest } from '@studio/renderer';
 import { WebSocket } from 'ws';
 import { startServer, type RunningServer, type StartOptions } from '../src/main.js';
@@ -51,6 +51,8 @@ export class FakeRenderer implements FrameRenderer {
   nodes: FrameNodes['nodes'] | undefined;
   /** Vi phạm trả về cho từng request; mặc định không có. Test đổi hàm này để mô phỏng luật bắt lỗi. */
   findings: (request: RenderRequest) => Omit<CheckFinding, 'theme'>[] = () => [];
+  /** Số đo xuyên màn khi request đặt `facts`; mặc định không có fixture, role, nav hay khối nào. */
+  facts: (request: RenderRequest) => Partial<Pick<FrameFacts, 'fixtures' | 'roles' | 'navs' | 'blocks'>> = () => ({});
 
   constructor({ concurrency = 1, delayMs = 0 } = {}) {
     this.concurrency = concurrency;
@@ -85,6 +87,9 @@ export class FakeRenderer implements FrameRenderer {
         findings,
         counts,
       },
+      ...(request.facts && {
+        facts: { schemaVersion: 1, frame: request.frame, version: request.version, theme: request.theme, fixtures: [], roles: [], navs: [], blocks: [], ...this.facts(request) },
+      }),
     };
   }
 }

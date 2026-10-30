@@ -3,6 +3,7 @@ import type {
   CanvasResponse,
   Comment,
   CommentsResponse,
+  CompareResponse,
   CreateCommentBody,
   CreateProjectBody,
   CreateWorkspaceBody,
@@ -11,7 +12,9 @@ import type {
   Project,
   ProjectChecksResponse,
   ProjectSummary,
+  ProjectWideChecksResponse,
   FrameChecksResponse,
+  ReviewsResponse,
   GateBlockedError,
   Screen,
   ScreenStatus,
@@ -65,6 +68,13 @@ export const api = {
     request<CanvasResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/canvas${theme ? `?theme=${theme}` : ''}`),
   /** Kết quả kiểm của mọi frame ở mọi theme (vi phạm kèm trạng thái miễn trừ, số đếm chưa miễn trừ). */
   getChecks: (ws: string, project: string) => request<ProjectChecksResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/checks`),
+  /** Kiểm xuyên màn C-XF-01 đến C-XF-04 ở theme đầu; frame chưa có số đo thì server vẽ trước khi trả. */
+  getProjectWideChecks: (ws: string, project: string) => request<ProjectWideChecksResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/checks/project-wide`),
+  /** Mọi vòng review của project theo số vòng tăng dần; verdict đã tính lại. */
+  listReviews: (ws: string, project: string) => request<ReviewsResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/reviews`),
+  /** Kiểu Khác biệt: % điểm ảnh khác giữa `a` và `b` ở theme app `theme`; ảnh diff tô màu theo theme Studio `scheme`. */
+  compare: (ws: string, project: string, query: { frame: string; a: string; b: string; theme: string; scheme: 'light' | 'dark' }) =>
+    request<CompareResponse>('GET', `/api/projects/${enc(ws)}/${enc(project)}/compare?${new URLSearchParams(query)}`),
   /** Chạy lại bộ kiểm của một frame (mọi theme, hoặc một theme); trả kết quả từng theme. */
   runChecks: (ws: string, project: string, frame: string) =>
     request<FrameChecksResponse[]>('POST', `/api/projects/${enc(ws)}/${enc(project)}/frames/${enc(frame)}/checks/run`),
@@ -87,3 +97,7 @@ export const api = {
 /** Ảnh chụp của (frame, phiên bản, theme) ở mức `level` (mặc định 2x). */
 export const snapshotUrl = (ws: string, project: string, frame: string, version: string, theme: string, level: SnapshotLevelName = '2x'): string =>
   `/snapshots/${enc(ws)}/${enc(project)}/${enc(frame)}/${version}/${level}?theme=${theme}`;
+
+/** Ảnh 2x của một phiên bản cho lớp phủ So sánh (ảnh chốt của vòng review, rồi ảnh trong `.studio`). */
+export const compareImageUrl = (ws: string, project: string, frame: string, version: string, theme: string): string =>
+  `/api/projects/${enc(ws)}/${enc(project)}/compare/image?${new URLSearchParams({ frame, version, theme })}`;

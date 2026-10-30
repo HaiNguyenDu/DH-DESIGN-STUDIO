@@ -3,6 +3,7 @@ import { registerCheck } from './commands/check.js';
 import { registerComments } from './commands/comments.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerProject } from './commands/project.js';
+import { registerReview } from './commands/review.js';
 import { registerScreen } from './commands/screen.js';
 import { registerSnap } from './commands/snap.js';
 import { registerStatus } from './commands/status.js';
@@ -26,6 +27,7 @@ function buildProgram(io: CliIo, ctx: CommandContext): Command {
   registerSnap(program, ctx);
   registerStatus(program, ctx);
   registerComments(program, ctx);
+  registerReview(program, ctx);
   registerScreen(program, ctx);
   registerDoctor(program, ctx);
   return program;

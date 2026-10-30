@@ -1,4 +1,17 @@
-import type { FrameChecksResponse, GateBlockedError, CanvasResponse, ScreenStatus, SnapResponse } from '@studio/contract';
+import type {
+  FrameChecksResponse,
+  GateBlockedError,
+  CanvasResponse,
+  ProjectWideChecksResponse,
+  ScreenStatus,
+  SnapResponse,
+  SnapshotReviewBody,
+  SnapshotReviewResponse,
+  StartReviewBody,
+  StartReviewResponse,
+  SubmitReviewBody,
+  SubmitReviewResponse,
+} from '@studio/contract';
 import { GateBlockedStudioError, StudioError } from '@studio/core';
 import type { ServerInfo } from '@studio/core';
 import { CliError, EXIT_INVALID, EXIT_USAGE, isStudioErrorCode, issuesOf } from '../errors.js';
@@ -23,7 +36,11 @@ function serverError(status: number, body: ErrorBody): Error {
   const message = body.message ?? `Server trả mã ${status}`;
   if (body.code === 'GATE_BLOCKED' && Array.isArray(body.blocking)) return new GateBlockedStudioError(body.blocking);
   if (body.code === 'VALIDATION_FAILED') return new CliError('INVALID_DATA', message, EXIT_INVALID, { issues: issuesOf(body.issues ?? []) });
-  if (isStudioErrorCode(body.code)) return new StudioError(body.code, message);
+  if (isStudioErrorCode(body.code)) {
+    // Phần còn lại của body lỗi (ví dụ `issues`, `frames`) là `detail` của lỗi core.
+    const detail = Object.fromEntries(Object.entries(body).filter(([key]) => !['statusCode', 'code', 'message'].includes(key)));
+    return new StudioError(body.code, message, detail);
+  }
   return new CliError(body.code ?? 'SERVER_ERROR', message, EXIT_USAGE);
 }
 
@@ -59,8 +76,24 @@ export class RemoteBackend implements ProjectBackend {
     return { status: 'error', error: result.error ?? { code: 'RENDER_FAILED', file: frame, message: 'Server không trả ảnh chụp' } };
   }
 
+  checkProjectWide(): Promise<ProjectWideChecksResponse> {
+    return this.#call<ProjectWideChecksResponse>('GET', '/checks/project-wide');
+  }
+
   setStatus(frame: string, status: ScreenStatus): Promise<StatusResult> {
     return this.#call<StatusResult>('POST', `/frames/${encodeURIComponent(frame)}/status`, { status });
+  }
+
+  startReview(body: StartReviewBody): Promise<StartReviewResponse> {
+    return this.#call<StartReviewResponse>('POST', '/reviews/start', body);
+  }
+
+  submitReview(body: SubmitReviewBody): Promise<SubmitReviewResponse> {
+    return this.#call<SubmitReviewResponse>('POST', '/reviews/submit', body);
+  }
+
+  snapshotReview(body: SnapshotReviewBody): Promise<SnapshotReviewResponse> {
+    return this.#call<SnapshotReviewResponse>('POST', '/reviews/snapshot', body);
   }
 
   async close(): Promise<void> {}

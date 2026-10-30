@@ -5,6 +5,7 @@ import { E2E_HOME, PROJECT, WS } from './support/env.js';
 import { cli, ensureWorkspace, projectDir, request, seedSample, waitForSnapshots, writeProjectFile } from './support/studio.js';
 
 // E3: trang chủ và project. Các test dùng chung một STUDIO_HOME và chạy tuần tự; test đầu cần home còn trống.
+// Tên file `e03-` để chạy trước e11 đến e13 (Playwright chạy file theo thứ tự tên), các spec đó tạo workspace.
 test.describe.configure({ mode: 'serial' });
 
 const FIXED_NOW = new Date('2026-10-29T12:00:00+07:00');

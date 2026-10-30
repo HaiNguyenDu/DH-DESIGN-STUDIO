@@ -1,23 +1,25 @@
 import { useRef, useState } from 'react';
 import { vi } from '../i18n/vi.js';
+import { LanShare } from '../lan/LanShare.js';
 import { homePath, navigate } from '../router.js';
 import { Icon } from '../shell/Icon.js';
 import { Segmented } from '../shell/Segmented.js';
 import { ThemeMenu } from '../shell/ThemeMenu.js';
 import { SearchTrigger, Topbar } from '../shell/Topbar.js';
 import { useDismiss } from '../shell/useDismiss.js';
-import { PAGE_LABEL } from './LayerPanel.js';
+import type { PageEntry } from './LayerPanel.js';
 import { MODE_KEYS, type CanvasMode } from './modes.js';
 
 export type ZoomAction = 'in' | 'out' | 'all' | 'selection' | '50' | '100' | '200';
 
 interface CanvasTopbarProps {
   workspace: string;
+  project: string;
   workspaceName: string;
   projectName: string;
-  pages: Array<{ id: string }>;
+  pages: readonly PageEntry[];
   pageId: string;
-  onPage: (id: 'design' | 'system') => void;
+  onPage: (id: string) => void;
   mode: CanvasMode;
   onMode: (mode: CanvasMode) => void;
   zoomPercent: number;
@@ -25,6 +27,10 @@ interface CanvasTopbarProps {
   themes: string[];
   appTheme: string;
   onAppTheme: (theme: string) => void;
+  /** Mở Prototype từ nút; `opener` là nút để trả focus khi thoát. */
+  onPrototype: (opener: HTMLElement) => void;
+  /** Project chưa có frame nào thì không chạy thử được. */
+  prototypeDisabled: boolean;
 }
 
 const MODES: Array<{ value: CanvasMode; label: string; icon: 'pointer' | 'ruler' | 'msg' }> = [
@@ -35,9 +41,9 @@ const MODES: Array<{ value: CanvasMode; label: string; icon: 'pointer' | 'ruler'
 
 const THEME_LABEL: Record<string, string> = { light: vi.canvas.appThemeLight, dark: vi.canvas.appThemeDark };
 
-/** Thanh trên của canvas: về trang chủ, breadcrumb, chọn page, ô zoom, theme app, ⌘K, theme Studio. */
+/** Thanh trên của canvas: về trang chủ, breadcrumb, chọn page, ô zoom, theme app, ⌘K, Chia sẻ (xem qua LAN), theme Studio. */
 export function CanvasTopbar(props: CanvasTopbarProps) {
-  const { workspace, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme } = props;
+  const { workspace, project, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme, onPrototype, prototypeDisabled } = props;
   const [zoomOpen, setZoomOpen] = useState(false);
   const zoomRef = useRef<HTMLDivElement>(null);
   useDismiss(zoomRef, zoomOpen, () => setZoomOpen(false));
@@ -82,8 +88,8 @@ export function CanvasTopbar(props: CanvasTopbarProps) {
       <label className="field field--sm">
         <span className="sr-only">{vi.canvas.page}</span>
         <span className="field__control">
-          <select className="field__select" value={pageId} onChange={(event) => onPage(event.target.value as 'design' | 'system')}>
-            {pages.map((page) => <option key={page.id} value={page.id}>{PAGE_LABEL[page.id as 'design' | 'system']}</option>)}
+          <select className="field__select" value={pageId} onChange={(event) => onPage(event.target.value)}>
+            {pages.map((page) => <option key={page.id} value={page.id}>{page.label}</option>)}
           </select>
           <Icon name="chev" size={12} className="field__chevron" />
         </span>
@@ -98,6 +104,11 @@ export function CanvasTopbar(props: CanvasTopbarProps) {
           </button>
         ))}
       </div>
+      <button className="btn btn--secondary btn--sm" type="button" disabled={prototypeDisabled} aria-keyshortcuts="P" title={vi.canvas.modeHint(vi.prototype.run, 'P')} onClick={(event) => onPrototype(event.currentTarget)}>
+        <Icon name="play" />
+        {vi.prototype.run}
+        <span className="kbd" aria-hidden="true">P</span>
+      </button>
       <span className="topbar__spacer" />
       <SearchTrigger />
       <span className="topbar__spacer" />
@@ -142,6 +153,8 @@ export function CanvasTopbar(props: CanvasTopbarProps) {
           </div>
         </>
       )}
+      <span className="topbar__sep" />
+      <LanShare workspace={workspace} project={project} projectName={projectName} />
       <span className="topbar__sep" />
       <ThemeMenu />
     </Topbar>
