@@ -25,6 +25,10 @@ interface CanvasTopbarProps {
   themes: string[];
   appTheme: string;
   onAppTheme: (theme: string) => void;
+  /** Mở Prototype từ nút; `opener` là nút để trả focus khi thoát. */
+  onPrototype: (opener: HTMLElement) => void;
+  /** Project chưa có frame nào thì không chạy thử được. */
+  prototypeDisabled: boolean;
 }
 
 const MODES: Array<{ value: CanvasMode; label: string; icon: 'pointer' | 'ruler' | 'msg' }> = [
@@ -37,7 +41,7 @@ const THEME_LABEL: Record<string, string> = { light: vi.canvas.appThemeLight, da
 
 /** Thanh trên của canvas: về trang chủ, breadcrumb, chọn page, ô zoom, theme app, ⌘K, theme Studio. */
 export function CanvasTopbar(props: CanvasTopbarProps) {
-  const { workspace, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme } = props;
+  const { workspace, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme, onPrototype, prototypeDisabled } = props;
   const [zoomOpen, setZoomOpen] = useState(false);
   const zoomRef = useRef<HTMLDivElement>(null);
   useDismiss(zoomRef, zoomOpen, () => setZoomOpen(false));
@@ -98,6 +102,11 @@ export function CanvasTopbar(props: CanvasTopbarProps) {
           </button>
         ))}
       </div>
+      <button className="btn btn--secondary btn--sm" type="button" disabled={prototypeDisabled} aria-keyshortcuts="P" title={vi.canvas.modeHint(vi.prototype.run, 'P')} onClick={(event) => onPrototype(event.currentTarget)}>
+        <Icon name="play" />
+        {vi.prototype.run}
+        <span className="kbd" aria-hidden="true">P</span>
+      </button>
       <span className="topbar__spacer" />
       <SearchTrigger />
       <span className="topbar__spacer" />

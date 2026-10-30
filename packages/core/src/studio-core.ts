@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { access, mkdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import {
   CommentSchema,
   FrameChecksSchema,
+  FlowsSchema,
   FrameNodesSchema,
   ProjectSchema,
   WorkspaceSchema,
@@ -112,6 +114,16 @@ const errorRecord = (error: unknown, fallbackFile: string): RenderErrorRecord =>
   error instanceof RenderError
     ? { code: error.code, file: error.file, message: error.message }
     : { code: 'RENDER_FAILED', file: fallbackFile, message: (error as Error).message };
+
+/** Luồng prototype của project; file thiếu, hỏng hoặc sai schema thì không có luồng nào (Studio vẫn chạy bình thường). */
+const readFlows = (dir: string) => {
+  try {
+    const parsed = FlowsSchema.safeParse(JSON.parse(readFileSync(join(dir, 'flows', 'flows.json'), 'utf8')));
+    return parsed.success ? parsed.data.flows : [];
+  } catch {
+    return [];
+  }
+};
 
 /**
  * Lõi thuần TS của Studio, tạo ngoài Nest: index trong bộ nhớ, watcher chokidar, hàng đợi renderer và
@@ -281,7 +293,7 @@ export class StudioCore {
         };
       }),
     }));
-    return { project: runtime.state.ref, name: project.name, theme, themes: [...project.themes], pages, errors: runtime.state.errors() };
+    return { project: runtime.state.ref, name: project.name, theme, themes: [...project.themes], pages, flows: readFlows(runtime.state.dir), errors: runtime.state.errors() };
   }
 
   async getFrameChecks(workspace: string, slug: string, frameId: string, theme?: Theme): Promise<FrameChecksResponse> {

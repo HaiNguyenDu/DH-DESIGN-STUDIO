@@ -1,7 +1,7 @@
 /**
  * Runtime chèn vào mọi frame khi hiển thị (docs/04 mục 4): báo `ready` và lỗi, hit-test `data-node` (hover, chọn, neo comment),
  * rect và style kèm tên token tra ngược theo theme, giải neo comment, chuyển tiếp wheel/gesture/phím về cửa sổ cha.
- * Prototype (`[data-nav]`) thêm ở mốc sau.
+ * Chế độ Prototype (`[data-nav]`): `prototype.ts`.
  */
 import {
   acceptAppMessage,
@@ -12,6 +12,7 @@ import {
 import { lookupAnchors } from './anchors.js';
 import { forwardInput, type Post } from './forward.js';
 import { boxOf, findNode, infoOf, nodeOf, relativeOf, textOf } from './inspect.js';
+import { initPrototype } from './prototype.js';
 import { buildTokenTable, type TokenTable } from './tokens.js';
 
 const script = document.currentScript as HTMLScriptElement | null;
@@ -88,8 +89,11 @@ const inspect = (element: Element | null) => {
   send('inspect', { target: element && infoOf(element, tokens()) });
 };
 
+let sendHotspots = () => {};
+
 if (embedded) {
   forwardInput(send);
+  ({ sendHotspots } = initPrototype(send, () => mode === 'prototype'));
 
   document.addEventListener('mousemove', (event) => {
     if (interactive()) setHover(nodeOf(event.target));
@@ -125,10 +129,11 @@ if (embedded) {
         if (selected?.isConnected) inspect(selected);
         break;
       case 'set-mode':
-        if (['view', 'inspect', 'comment'].includes(message.mode)) {
+        if (['view', 'inspect', 'comment', 'prototype'].includes(message.mode)) {
           mode = message.mode;
           hovered = null;
           markMode();
+          sendHotspots();
         }
         break;
       case 'inspect-node':
@@ -151,5 +156,8 @@ if (embedded) {
 
 window.addEventListener('error', (event) => send('error', { message: event.message }));
 window.addEventListener('load', () => {
-  void whenReady().then(() => send('ready', {}));
+  void whenReady().then(() => {
+    send('ready', {});
+    sendHotspots();
+  });
 });

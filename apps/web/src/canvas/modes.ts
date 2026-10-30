@@ -1,8 +1,8 @@
 import type { RuntimeMode } from '@studio/contract/runtime-messages';
 import type { FrameMode } from './lod.js';
 
-/** Chế độ của canvas (docs/02 mục 4): Xem (V), Inspect (I), Góp ý (C). Cùng tên với chế độ của runtime. */
-export type CanvasMode = RuntimeMode;
+/** Chế độ của canvas (docs/02 mục 4): Xem (V), Inspect (I), Góp ý (C). Cùng tên với chế độ của runtime (Prototype là lớp phủ riêng, không phải chế độ của canvas). */
+export type CanvasMode = Exclude<RuntimeMode, 'prototype'>;
 
 export const MODE_KEYS: Readonly<Record<CanvasMode, string>> = { view: 'V', inspect: 'I', comment: 'C' };
 
