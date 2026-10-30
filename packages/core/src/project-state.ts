@@ -38,6 +38,11 @@ export class ProjectState {
     return this.#byPrefix<Screen>('screens/').sort((a, b) => a.code.localeCompare(b.code));
   }
 
+  /** Bản hợp lệ gần nhất của một file JSON có schema. */
+  file<T>(rel: string): T | undefined {
+    return this.#valid.get(rel) as T | undefined;
+  }
+
   comments(): Comment[] {
     return this.#byPrefix<Comment>('comments/');
   }

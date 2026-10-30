@@ -55,6 +55,15 @@ const colors = (tokens: StudioTokens, theme: Theme): string[] => [
   ...Object.entries(tokens.color).map(([name, { $value }]) => decl(`color-${name}`, $value[theme])),
 ];
 
+/**
+ * Màu overlay Inspect (`--ov-*`) theo theme của frame đang xem, không theo theme Studio: overlay nằm trên frame,
+ * nên frame sáng luôn dùng bản sáng của token và frame tối luôn dùng bản tối. Canvas đặt `data-app-theme` theo theme app đang xem.
+ */
+const OVERLAY_COLORS = { 'ov-accent': 'accent', 'ov-on-accent': 'on-status', 'ov-error': 'error', 'ov-on-error': 'on-status' } as const;
+
+const overlayColors = (tokens: StudioTokens, theme: Theme): string[] =>
+  Object.entries(OVERLAY_COLORS).map(([name, token]) => decl(name, (tokens.color[token] as Token<Record<Theme, string>>).$value[theme]));
+
 /** Khi người dùng bật "giảm chuyển động", mọi thời lượng về 0 (components.css tắt animation/transition ở `.studio`). */
 const reducedMotion = (tokens: StudioTokens): string[] => [
   '@media (prefers-reduced-motion: reduce) {',
@@ -73,6 +82,9 @@ export function buildStudioTokensCss(tokens: StudioTokens): string {
     '}',
   ];
   for (const theme of THEMES) lines.push('', `:root[data-studio-theme="${theme}"] {`, ...colors(tokens, theme), '}');
+  // Theme app không phải sáng hoặc tối dùng bản sáng (khối `:root`).
+  lines.push('', ':root, [data-app-theme="light"] {', ...overlayColors(tokens, 'light'), '}');
+  lines.push('', '[data-app-theme="dark"] {', ...overlayColors(tokens, 'dark'), '}');
   lines.push('', ...reducedMotion(tokens), '');
   return lines.join('\n');
 }

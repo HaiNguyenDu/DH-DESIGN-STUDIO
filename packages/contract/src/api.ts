@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import type { ResolvedAnchor } from './anchor.js';
 import type { FrameChecks } from './checks.js';
+import { CommentAnchorSchema } from './comment.js';
+import type { Comment } from './comment.js';
 import { ProjectSchema, ProjectSectionSchema, ThemesSchema } from './project.js';
-import { DeviceId, FrameId, FrameVersion, Platform, ProjectRef, Slug, ThemeName, uniqueArray, uniqueBy } from './primitives.js';
+import { DeviceId, FrameId, FrameVersion, Platform, ProjectRef, Slug, ThemeName, Ulid, uniqueArray, uniqueBy } from './primitives.js';
 
 /** Hợp đồng REST/WS của server (docs/04 mục 5.3 và 5.4). */
 
@@ -33,11 +36,27 @@ export const PatchProjectBodySchema = z
   .refine((body) => Object.keys(body).length > 0, 'Cần ít nhất một trường: name, coverFrame hoặc status');
 export type PatchProjectBody = z.infer<typeof PatchProjectBodySchema>;
 
+export const CreateCommentBodySchema = z.strictObject({ frame: FrameId, anchor: CommentAnchorSchema, body: Name });
+export type CreateCommentBody = z.infer<typeof CreateCommentBodySchema>;
+
+export const AddMessageBodySchema = z.strictObject({ body: Name });
+export type AddMessageBody = z.infer<typeof AddMessageBodySchema>;
+
+/** Đổi trạng thái thread. `reason` là lý do (bắt buộc ở server khi agent đặt `wontfix`). */
+export const PatchCommentBodySchema = z.strictObject({
+  status: z.enum(['open', 'fixed', 'closed', 'wontfix']),
+  reason: Name.optional(),
+});
+export type PatchCommentBody = z.infer<typeof PatchCommentBodySchema>;
+
 export const WorkspaceParamsSchema = z.strictObject({ ws: Slug });
 export const ProjectParamsSchema = z.strictObject({ ws: Slug, p: Slug });
 export const FrameParamsSchema = z.strictObject({ ws: Slug, p: Slug, id: FrameId });
 
+export const CommentParamsSchema = z.strictObject({ ws: Slug, p: Slug, id: Ulid });
+
 export const SnapshotLevel = z.enum(['2x', '1x', '0.25x']);
+export type SnapshotLevelName = z.infer<typeof SnapshotLevel>;
 export const SnapshotParamsSchema = z.strictObject({ ws: Slug, p: Slug, frame: FrameId, version: FrameVersion, level: SnapshotLevel });
 
 /** Theme mặc định (không có query) là theme đầu của `project.themes`. */
@@ -139,4 +158,15 @@ export interface FrameChecksResponse {
   status: 'pending' | 'ready' | 'error';
   checks?: FrameChecks;
   error?: RenderErrorRecord;
+}
+
+/** Vị trí ghim của một comment trong frame (toạ độ frame). `pending`: phiên bản hiện tại chưa có bản đồ node ở theme được hỏi. */
+export interface CommentPin extends ResolvedAnchor {
+  pending: boolean;
+}
+
+export interface CommentsResponse {
+  comments: Comment[];
+  /** Theo id comment. */
+  pins: Record<string, CommentPin>;
 }

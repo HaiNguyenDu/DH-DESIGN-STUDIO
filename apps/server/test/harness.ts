@@ -3,6 +3,7 @@ import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createWorkspace, projectDir } from '@studio/core';
+import type { FrameNodes } from '@studio/contract';
 import type { FrameRenderer, RenderOutput, RenderRequest } from '@studio/renderer';
 import { WebSocket } from 'ws';
 import { startServer, type RunningServer, type StartOptions } from '../src/main.js';
@@ -46,6 +47,8 @@ export class FakeRenderer implements FrameRenderer {
   readonly calls: RenderRequest[] = [];
   readonly concurrency: number;
   delayMs: number;
+  /** Bản đồ node trả về cho mọi frame; mặc định chỉ có node gốc của màn. */
+  nodes: FrameNodes['nodes'] | undefined;
 
   constructor({ concurrency = 1, delayMs = 0 } = {}) {
     this.concurrency = concurrency;
@@ -59,7 +62,14 @@ export class FakeRenderer implements FrameRenderer {
     this.calls.push(request);
     if (this.delayMs) await sleep(this.delayMs);
     return {
-      png: PNG_1X1,
+      images: { '2x': PNG_1X1, '1x': PNG_1X1, '0.25x': PNG_1X1 },
+      nodes: {
+        schemaVersion: 1,
+        frame: request.frame,
+        version: request.version,
+        theme: request.theme,
+        nodes: this.nodes ?? { [request.frame.split('@')[0] as string]: { rect: { x: 0, y: 0, width: request.width, height: request.height }, text: '' } },
+      },
       checks: {
         schemaVersion: 1,
         frame: request.frame,

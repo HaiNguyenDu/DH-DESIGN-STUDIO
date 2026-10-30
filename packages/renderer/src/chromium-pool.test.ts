@@ -87,7 +87,7 @@ describe('ChromiumPool chờ runtime ready rồi mới chụp', () => {
         // Ảnh 2×: tâm của ảnh nặng ở (100, 100), tâm của khối đánh dấu ở (100, 300).
         const at = (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data);
         return { image: at(100, 100), marker: at(100, 300) };
-      }, Buffer.from(output.png).toString('base64'));
+      }, Buffer.from(output.images['2x']).toString('base64'));
       expect(pixels.image).toEqual([255, 0, 0, 255]);
       expect(pixels.marker).toEqual([0, 255, 0, 255]);
     } finally {

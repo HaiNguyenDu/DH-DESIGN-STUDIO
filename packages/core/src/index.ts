@@ -7,6 +7,7 @@ export * from './tokens-files.js';
 export * from './ulid.js';
 export * from './workspace.js';
 export * from './canvas-layout.js';
+export * from './comment-rules.js';
 export * from './frames.js';
 export * from './job-scheduler.js';
 export * from './project-state.js';

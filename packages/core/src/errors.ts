@@ -5,7 +5,10 @@ export type StudioErrorCode =
   | 'PROJECT_NOT_FOUND'
   | 'FRAME_NOT_FOUND'
   | 'INVALID_THEME'
-  | 'SNAPSHOT_NOT_FOUND';
+  | 'SNAPSHOT_NOT_FOUND'
+  | 'COMMENT_NOT_FOUND'
+  | 'COMMENT_FORBIDDEN'
+  | 'REASON_REQUIRED';
 
 /** Lỗi nghiệp vụ của core. `code` ổn định để server và CLI ánh xạ sang mã HTTP hay thông báo. */
 export class StudioError extends Error {

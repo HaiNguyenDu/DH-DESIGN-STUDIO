@@ -1,30 +1,51 @@
+import type { ReactNode } from 'react';
 import type { FileError } from '@studio/contract';
 import { vi } from '../i18n/vi.js';
 import { Icon } from '../shell/Icon.js';
 import type { FrameInfo } from './frame-info.js';
 
+export type RightTab = 'inspect' | 'comment' | 'info';
+
+const TABS: ReadonlyArray<{ id: RightTab; label: string }> = [
+  { id: 'inspect', label: vi.canvas.inspectTab },
+  { id: 'comment', label: vi.canvas.commentTab },
+  { id: 'info', label: vi.canvas.infoTab },
+];
+
 interface InfoPanelProps {
+  tab: RightTab;
+  onTab: (tab: RightTab) => void;
+  /** Nội dung tab Inspect. */
+  inspect: ReactNode;
+  /** Nội dung tab Góp ý và số góp ý mở (hiện cạnh tên tab khi > 0). */
+  comment: ReactNode;
+  openComments: number;
   frame: FrameInfo | null;
   sectionName: string | undefined;
   errors: readonly FileError[];
   hidden: boolean;
 }
 
-/** Panel phải 304 ở mốc này chỉ có tab Thông tin; các tab Inspect, Góp ý, Kiểm thêm ở các mốc sau. */
-export function InfoPanel({ frame, sectionName, errors, hidden }: InfoPanelProps) {
+/** Panel phải 304: tab Inspect, Góp ý và Thông tin; tab Kiểm thêm ở mốc sau. */
+export function InfoPanel({ tab, onTab, inspect, comment, openComments, frame, sectionName, errors, hidden }: InfoPanelProps) {
   return (
     <aside className="panel panel--right" aria-label={vi.canvas.rightPanel} aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="tabs">
-        <div className="seg seg--boxed seg--thumb seg--fill seg--n1" role="tablist" aria-label={vi.canvas.tabs} style={{ ['--n' as string]: 1, ['--i' as string]: 0 }}>
-          <button className="seg__item" role="tab" aria-selected="true" type="button" id="tb-info" aria-controls="tp-info">
-            {vi.canvas.infoTab}
-            {errors.length > 0 && <span className="warn-chip" aria-label={vi.canvas.schemaWarn}><Icon name="warn" size={12} /></span>}
-          </button>
+        <div className={`seg seg--boxed seg--thumb seg--fill seg--n${TABS.length}`} role="tablist" aria-label={vi.canvas.tabs} style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.findIndex((item) => item.id === tab) }}>
+          {TABS.map((item) => (
+            <button key={item.id} className="seg__item" role="tab" aria-selected={item.id === tab} type="button" id={`tb-${item.id}`} aria-controls={`tp-${item.id}`} onClick={() => onTab(item.id)}>
+              {item.label}
+              {item.id === 'comment' && openComments > 0 && <span className="seg__count" aria-label={vi.comments.openCount(openComments)}>{openComments}</span>}
+              {item.id === 'info' && errors.length > 0 && <span className="warn-chip" aria-label={vi.canvas.schemaWarn}><Icon name="warn" size={12} /></span>}
+            </button>
+          ))}
           <span className="seg__thumb" aria-hidden="true" />
         </div>
       </div>
       <div className="panel__body">
-        <div className="tabpanel" role="tabpanel" id="tp-info" aria-labelledby="tb-info">
+        {tab === 'inspect' && <div className="tabpanel" role="tabpanel" id="tp-inspect" aria-labelledby="tb-inspect">{inspect}</div>}
+        {tab === 'comment' && <div className="tabpanel" role="tabpanel" id="tp-comment" aria-labelledby="tb-comment">{comment}</div>}
+        <div className="tabpanel" role="tabpanel" id="tp-info" aria-labelledby="tb-info" hidden={tab !== 'info'}>
           {errors.length > 0 && (
             <div className="issue" role="alert">
               <div className="issue__head"><Icon name="alert" />{vi.canvas.schemaTitle}</div>

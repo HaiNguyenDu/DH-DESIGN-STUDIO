@@ -1,4 +1,4 @@
-import type { FrameChecks, RenderErrorRecord } from '@studio/contract';
+import type { FrameChecks, FrameNodes, RenderErrorRecord, SnapshotLevelName } from '@studio/contract';
 
 export interface RenderRequest {
   frame: string;
@@ -14,9 +14,11 @@ export interface RenderRequest {
 }
 
 export interface RenderOutput {
-  /** Ảnh PNG 2× (docs/04 mục 5.2). */
-  png: Uint8Array;
+  /** Ảnh theo mức (docs/04 mục 5.2): 2x là PNG, 1x và 0.25x là WebP. */
+  images: Record<SnapshotLevelName, Uint8Array>;
   checks: FrameChecks;
+  /** Bản đồ node (AC20). Core coi kết quả là đủ chỉ khi có cả ảnh, checks và nodes. */
+  nodes: FrameNodes;
 }
 
 export type RenderErrorCode = RenderErrorRecord['code'];

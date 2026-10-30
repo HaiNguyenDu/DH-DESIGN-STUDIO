@@ -84,4 +84,22 @@ describe('token của Studio (spec của mockup làm lại visual)', () => {
     const components = read('./components.css');
     expect(components.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
   });
+
+  it('màu overlay --ov-* sinh từ token của từng theme và không viết cứng ở app.css', () => {
+    const light = block(':root, [data-app-theme="light"]');
+    const dark = block('[data-app-theme="dark"]');
+    expect(light).toEqual({
+      '--ov-accent': tokens.color['accent']?.$value.light,
+      '--ov-on-accent': tokens.color['on-status']?.$value.light,
+      '--ov-error': tokens.color['error']?.$value.light,
+      '--ov-on-error': tokens.color['on-status']?.$value.light,
+    });
+    expect(dark).toEqual({
+      '--ov-accent': tokens.color['accent']?.$value.dark,
+      '--ov-on-accent': tokens.color['on-status']?.$value.dark,
+      '--ov-error': tokens.color['error']?.$value.dark,
+      '--ov-on-error': tokens.color['on-status']?.$value.dark,
+    });
+    expect(read('./app.css').match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
+  });
 });

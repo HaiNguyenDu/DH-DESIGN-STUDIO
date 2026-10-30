@@ -53,47 +53,87 @@ export interface PanState {
   hand: boolean;
 }
 
+export interface WheelInput extends WheelLike {
+  clientX: number;
+  clientY: number;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export type PinchPhase = 'start' | 'change' | 'end';
+
+/** Điểm vào chung của cử chỉ camera: sự kiện thật trên canvas và sự kiện runtime chuyển tiếp từ iframe đi cùng một đường. */
+export interface CameraGestures {
+  wheel: (event: WheelInput) => void;
+  gesture: (phase: PinchPhase, event: { scale: number; clientX: number; clientY: number }) => void;
+}
+
 /**
- * Gắn cử chỉ lên phần tử canvas (docs/04 mục 3.1): chụm ngón Chromium (`wheel` có ctrlKey), chụm ngón Safari
- * (`gesture*`), ⌘ + cuộn, cuộn thường là pan, Space/nút giữa/công cụ H + kéo là pan. Listener `wheel` và `gesture*` gắn
- * `passive: false` để `preventDefault()` chặn zoom của trang. Trả về hàm gỡ.
+ * Logic cử chỉ của camera (docs/04 mục 3.1): `wheel` có ctrlKey là chụm ngón Chromium, ⌘ + cuộn là zoom, cuộn thường là pan;
+ * `gesture` là chụm ngón Safari. Toạ độ `clientX/Y` là toạ độ cửa sổ. `onPinch` báo mỗi sự kiện của một cú chụm
+ * (wheel có ctrlKey tính là `change`), để giữ lớp chắn iframe tới khi cú chụm kết thúc.
  */
-export function attachCanvasInput(element: HTMLElement, handlers: InputHandlers, pan: PanState, onPanning: (active: boolean) => void): () => void {
+export function createCameraGestures(handlers: InputHandlers, onPinch?: (phase: PinchPhase) => void): CameraGestures {
   const local = (event: { clientX: number; clientY: number }): Point => {
     const origin = handlers.origin();
     return { x: event.clientX - origin.x, y: event.clientY - origin.y };
   };
 
+  let gestureStart: { z: number; at: Point } | null = null;
+  return {
+    wheel(event) {
+      const camera = handlers.get();
+      if (event.ctrlKey) {
+        onPinch?.('change');
+        handlers.set(zoomAt(camera, local(event), pinchZoom(camera.z, event.deltaY)));
+      } else if (event.metaKey) {
+        handlers.set(zoomAt(camera, local(event), wheelZoom(camera.z, event.deltaY)));
+      } else {
+        const { dx, dy } = wheelPixels(event, handlers.pageHeight());
+        const horizontal = event.shiftKey && dx === 0;
+        handlers.set({ ...camera, x: camera.x - (horizontal ? dy : dx), y: camera.y - (horizontal ? 0 : dy) });
+      }
+    },
+    gesture(phase, event) {
+      onPinch?.(phase);
+      if (phase === 'start') {
+        gestureStart = { z: handlers.get().z, at: local(event) };
+      } else if (phase === 'change') {
+        if (gestureStart) handlers.set(zoomAt(handlers.get(), gestureStart.at, clampZoom(gestureStart.z * event.scale)));
+      } else {
+        gestureStart = null;
+      }
+    },
+  };
+}
+
+/**
+ * Gắn cử chỉ lên phần tử canvas (docs/04 mục 3.1): chụm ngón Chromium (`wheel` có ctrlKey), chụm ngón Safari
+ * (`gesture*`), ⌘ + cuộn, cuộn thường là pan, Space/nút giữa/công cụ H + kéo là pan. Listener `wheel` và `gesture*` gắn
+ * `passive: false` để `preventDefault()` chặn zoom của trang. Trả về hàm gỡ.
+ */
+export function attachCanvasInput(
+  element: HTMLElement,
+  handlers: InputHandlers,
+  pan: PanState,
+  onPanning: (active: boolean) => void,
+  gestures: CameraGestures = createCameraGestures(handlers),
+): () => void {
   const onWheel = (event: WheelEvent) => {
     event.preventDefault();
-    const camera = handlers.get();
-    if (event.ctrlKey) {
-      handlers.set(zoomAt(camera, local(event), pinchZoom(camera.z, event.deltaY)));
-    } else if (event.metaKey) {
-      handlers.set(zoomAt(camera, local(event), wheelZoom(camera.z, event.deltaY)));
-    } else {
-      const { dx, dy } = wheelPixels(event, handlers.pageHeight());
-      const horizontal = event.shiftKey && dx === 0;
-      handlers.set({ ...camera, x: camera.x - (horizontal ? dy : dx), y: camera.y - (horizontal ? 0 : dy) });
-    }
+    gestures.wheel(event);
   };
 
   // Safari: gesturestart/change/end. Chỉ Safari có sự kiện này; trình duyệt khác không bao giờ gọi.
-  let gestureStart: { z: number; at: Point } | null = null;
-  const onGestureStart = (event: Event) => {
+  const onGesture = (phase: PinchPhase) => (event: Event) => {
     event.preventDefault();
-    gestureStart = { z: handlers.get().z, at: local(event as unknown as MouseEvent) };
+    const { scale, clientX, clientY } = event as unknown as { scale: number; clientX: number; clientY: number };
+    gestures.gesture(phase, { scale, clientX, clientY });
   };
-  const onGestureChange = (event: Event) => {
-    event.preventDefault();
-    if (!gestureStart) return;
-    const scale = (event as unknown as { scale: number }).scale;
-    handlers.set(zoomAt(handlers.get(), gestureStart.at, clampZoom(gestureStart.z * scale)));
-  };
-  const onGestureEnd = (event: Event) => {
-    event.preventDefault();
-    gestureStart = null;
-  };
+  const onGestureStart = onGesture('start');
+  const onGestureChange = onGesture('change');
+  const onGestureEnd = onGesture('end');
 
   let drag: { pointerId: number; last: Point } | null = null;
   const onPointerDown = (event: PointerEvent) => {

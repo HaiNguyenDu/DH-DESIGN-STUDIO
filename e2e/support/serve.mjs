@@ -1,6 +1,6 @@
 // Server Studio cho e2e: STUDIO_HOME tạm (rỗng lúc đầu), cổng riêng. Renderer thật cho project thường;
 // project có slug bắt đầu bằng `perf-` dùng ảnh giả để 60 frame không làm chậm bộ test.
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import { startServer } from '../../apps/server/dist/main.js';
 import { ChromiumPool } from '../../packages/renderer/dist/index.js';
@@ -9,6 +9,10 @@ const home = process.env.STUDIO_HOME;
 if (!home) throw new Error('Cần STUDIO_HOME');
 await rm(home, { recursive: true, force: true });
 await mkdir(home, { recursive: true });
+// Test khởi động lại server (e4-perf, AC7) lấy pid từ file này, gửi SIGUSR2 rồi chờ file `.boots` tăng.
+await writeFile(`${home}.pid`, String(process.pid));
+let boots = 0;
+const announce = () => writeFile(`${home}.boots`, String((boots += 1)));
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -45,28 +49,47 @@ function stubPng(width = 412, height = 915) {
 }
 const STUB = stubPng();
 
-const real = new ChromiumPool({ pages: 3 });
-const renderer = {
-  concurrency: 3,
-  start: () => real.start(),
-  close: () => real.close(),
-  render: async (request) => {
-    if (!request.projectDir.includes('/projects/perf-')) return real.render(request);
-    return {
-      png: STUB,
-      checks: { schemaVersion: 1, frame: request.frame, version: request.version, theme: request.theme, ranAt: new Date().toISOString(), findings: [], counts: { block: 0, should: 0, hint: 0 } },
-    };
-  },
+// Số lần renderer được gọi (mọi project), để test AC7 phân biệt "render lại" với "báo lại ảnh đã có trong cache".
+let renders = 0;
+// Mỗi lần dựng server có một pool Chromium mới: core đóng renderer khi `stop()`, pool đã đóng không dùng lại được.
+const makeRenderer = () => {
+  const real = new ChromiumPool({ pages: 3 });
+  return {
+    concurrency: 3,
+    start: () => real.start(),
+    close: () => real.close(),
+    render: async (request) => {
+      renders += 1;
+      void writeFile(`${home}.renders`, String(renders));
+      if (!request.projectDir.includes('/projects/perf-')) return real.render(request);
+      return {
+        images: { '2x': STUB, '1x': STUB, '0.25x': STUB },
+        nodes: { schemaVersion: 1, frame: request.frame, version: request.version, theme: request.theme, nodes: {} },
+        checks: { schemaVersion: 1, frame: request.frame, version: request.version, theme: request.theme, ranAt: new Date().toISOString(), findings: [], counts: { block: 0, should: 0, hint: 0 } },
+      };
+    },
+  };
 };
 
-const server = await startServer({
-  home,
-  port: Number(process.env.STUDIO_API_PORT),
-  framePort: Number(process.env.STUDIO_FRAME_PORT),
-  logger: false,
-  core: { renderer },
-});
+const boot = () =>
+  startServer({
+    home,
+    port: Number(process.env.STUDIO_API_PORT),
+    framePort: Number(process.env.STUDIO_FRAME_PORT),
+    logger: false,
+    core: { renderer: makeRenderer() },
+  });
+let server = await boot();
+await announce();
 console.log(`e2e server: http://127.0.0.1:${server.port} (frame ${server.framePort}), home ${home}`);
+// SIGUSR2: dừng server rồi dựng lại với cùng STUDIO_HOME (không xoá), cache .studio còn trên đĩa.
+process.on('SIGUSR2', () => {
+  void server.stop().then(async () => {
+    server = await boot();
+    await announce();
+    console.log('e2e server: đã khởi động lại với cùng STUDIO_HOME');
+  });
+});
 const stop = () => server.stop().then(() => process.exit(0), () => process.exit(1));
 process.once('SIGINT', stop);
 process.once('SIGTERM', stop);

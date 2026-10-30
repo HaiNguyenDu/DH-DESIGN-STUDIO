@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import type { Project } from '@studio/contract';
 import type { ProjectState } from './project-state.js';
@@ -64,9 +64,35 @@ const readIfExists = (path: string) =>
     },
   );
 
+/** Băm nội dung mọi file trong `tokens/`, sắp theo đường dẫn. Không có thư mục `tokens/` thì trả về chuỗi rỗng. */
+async function hashTokens(projectDir: string): Promise<string> {
+  const files: string[] = [];
+  const walk = async (rel: string): Promise<void> => {
+    const entries = await readdir(join(projectDir, rel), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      const child = posix.join(rel, entry.name);
+      if (entry.isDirectory()) await walk(child);
+      else if (entry.isFile()) files.push(child);
+    }
+  };
+  await walk('tokens');
+  if (files.length === 0) return '';
+
+  const hash = createHash('sha256');
+  for (const rel of files.sort()) {
+    const content = await readIfExists(join(projectDir, rel));
+    if (content) hash.update(rel).update('\0').update(content).update('\0');
+  }
+  return hash.digest('hex');
+}
+
 /**
- * Phiên bản frame (docs/03 mục 2): 12 ký tự đầu của sha256 trên file HTML của frame, `screen.css` của màn
- * và mọi file trong `system/` mà chúng dùng (theo `href`, `src`, `url()`, `@import`, đi theo cả các CSS).
+ * Phiên bản frame (docs/03 mục 2): 12 ký tự đầu của sha256 trên file HTML của frame, `screen.css` của màn,
+ * mọi file trong `system/` mà chúng dùng (theo `href`, `src`, `url()`, `@import`, đi theo cả các CSS)
+ * và nội dung toàn bộ `tokens/`, để sửa token lúc server tắt vẫn đổi phiên bản.
  * Trả về `null` khi file HTML của frame không còn.
  */
 export async function computeFrameVersion(projectDir: string, frame: FrameRecord): Promise<string | null> {
@@ -93,5 +119,6 @@ export async function computeFrameVersion(projectDir: string, frame: FrameRecord
 
   const hash = createHash('sha256');
   for (const rel of [...contents.keys()].sort()) hash.update(rel).update('\0').update(contents.get(rel) as Uint8Array).update('\0');
+  hash.update('tokens\0').update(await hashTokens(projectDir));
   return hash.digest('hex').slice(0, HASH_LENGTH);
 }

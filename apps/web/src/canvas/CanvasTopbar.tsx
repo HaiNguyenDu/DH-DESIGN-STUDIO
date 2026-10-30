@@ -7,6 +7,7 @@ import { ThemeMenu } from '../shell/ThemeMenu.js';
 import { SearchTrigger, Topbar } from '../shell/Topbar.js';
 import { useDismiss } from '../shell/useDismiss.js';
 import { PAGE_LABEL } from './LayerPanel.js';
+import { MODE_KEYS, type CanvasMode } from './modes.js';
 
 export type ZoomAction = 'in' | 'out' | 'all' | 'selection' | '50' | '100' | '200';
 
@@ -17,6 +18,8 @@ interface CanvasTopbarProps {
   pages: Array<{ id: string }>;
   pageId: string;
   onPage: (id: 'design' | 'system') => void;
+  mode: CanvasMode;
+  onMode: (mode: CanvasMode) => void;
   zoomPercent: number;
   onZoom: (action: ZoomAction) => void;
   themes: string[];
@@ -24,11 +27,17 @@ interface CanvasTopbarProps {
   onAppTheme: (theme: string) => void;
 }
 
+const MODES: Array<{ value: CanvasMode; label: string; icon: 'pointer' | 'ruler' | 'msg' }> = [
+  { value: 'view', label: vi.canvas.modeView, icon: 'pointer' },
+  { value: 'inspect', label: vi.canvas.modeInspect, icon: 'ruler' },
+  { value: 'comment', label: vi.canvas.modeComment, icon: 'msg' },
+];
+
 const THEME_LABEL: Record<string, string> = { light: vi.canvas.appThemeLight, dark: vi.canvas.appThemeDark };
 
 /** Thanh trên của canvas: về trang chủ, breadcrumb, chọn page, ô zoom, theme app, ⌘K, theme Studio. */
 export function CanvasTopbar(props: CanvasTopbarProps) {
-  const { workspace, workspaceName, projectName, pages, pageId, onPage, zoomPercent, onZoom, themes, appTheme, onAppTheme } = props;
+  const { workspace, workspaceName, projectName, pages, pageId, onPage, mode, onMode, zoomPercent, onZoom, themes, appTheme, onAppTheme } = props;
   const [zoomOpen, setZoomOpen] = useState(false);
   const zoomRef = useRef<HTMLDivElement>(null);
   useDismiss(zoomRef, zoomOpen, () => setZoomOpen(false));
@@ -79,6 +88,16 @@ export function CanvasTopbar(props: CanvasTopbarProps) {
           <Icon name="chev" size={12} className="field__chevron" />
         </span>
       </label>
+      <span className="topbar__spacer" />
+      <div className="seg" role="radiogroup" aria-label={vi.canvas.mode}>
+        {MODES.map((item) => (
+          <button key={item.value} className="seg__item" type="button" role="radio" aria-checked={mode === item.value} title={vi.canvas.modeHint(item.label, MODE_KEYS[item.value])} onClick={() => onMode(item.value)}>
+            <Icon name={item.icon} />
+            {item.label}
+            <span className="kbd">{MODE_KEYS[item.value]}</span>
+          </button>
+        ))}
+      </div>
       <span className="topbar__spacer" />
       <SearchTrigger />
       <span className="topbar__spacer" />

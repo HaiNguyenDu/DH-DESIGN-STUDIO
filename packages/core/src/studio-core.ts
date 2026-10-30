@@ -1,19 +1,27 @@
 import { access, mkdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import {
+  CommentSchema,
   FrameChecksSchema,
+  FrameNodesSchema,
   ProjectSchema,
   WorkspaceSchema,
   type CanvasFrame,
   type CanvasResponse,
   type CheckCounts,
+  type Comment,
+  type CommentsResponse,
+  type CreateCommentBody,
   type CreateProjectBody,
   type FrameChecksResponse,
+  type FrameNodes,
+  type PatchCommentBody,
   type PatchProjectBody,
   type Project,
   type ProjectSummary,
   type RenderErrorRecord,
   type ServerEvent,
+  type SnapshotLevelName,
   type ViewportVisible,
   type Workspace,
   type WorkspaceSummary,
@@ -21,6 +29,7 @@ import {
 import { ChromiumPool, RenderError, type ChromiumPoolOptions, type FrameRenderer } from '@studio/renderer';
 import { writeFileAtomic, writeJsonAtomic } from './atomic-write.js';
 import { layoutCanvas } from './canvas-layout.js';
+import { applyStatusChange, commentRel, computePins, humanActor, isCommentRel, newMessage, type Actor } from './comment-rules.js';
 import { StudioError } from './errors.js';
 import { computeFrameVersion, frameIdForFile, listFrames, type FrameRecord } from './frames.js';
 import { projectDir, workspaceDir, workspacesDir } from './home.js';
@@ -29,6 +38,7 @@ import { ProjectState } from './project-state.js';
 import { createProject } from './project.js';
 import { DEVICES } from './templates/base-css.js';
 import { startWatcher, type StudioWatcher, type WatchEvent } from './watcher.js';
+import { newUlid } from './ulid.js';
 import { createWorkspace } from './workspace.js';
 
 type Theme = 'light' | 'dark';
@@ -84,11 +94,19 @@ interface Viewport {
 
 const BUSY_NOTIFY_MS = 200;
 const DEFAULT_DEBOUNCE_MS = 120;
-const SNAPSHOT_LEVEL = '2x';
+const SNAPSHOT_LEVEL: SnapshotLevelName = '2x';
+const SNAPSHOT_LEVELS: SnapshotLevelName[] = ['2x', '1x', '0.25x'];
 
+/** 2x là PNG, hai mức nhỏ là WebP (docs/04 mục 5.2). */
 export const snapshotPath = (dir: string, frame: string, version: string, theme: string, level: string) =>
-  join(dir, '.studio', 'snapshots', frame, version, `${theme}@${level}.png`);
+  join(dir, '.studio', 'snapshots', frame, version, `${theme}@${level}.${level === SNAPSHOT_LEVEL ? 'png' : 'webp'}`);
+export const nodesPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'nodes', frame, version, `${theme}.json`);
 export const checksPath = (dir: string, frame: string, version: string, theme: string) => join(dir, '.studio', 'checks', frame, version, `${theme}.json`);
+
+const existing = (comment: Comment | undefined, id: string): Comment => {
+  if (!comment) throw new StudioError('COMMENT_NOT_FOUND', `Không có comment "${id}" trong project`);
+  return comment;
+};
 
 const errorRecord = (error: unknown, fallbackFile: string): RenderErrorRecord =>
   error instanceof RenderError
@@ -108,6 +126,7 @@ export class StudioCore {
   readonly #pending = new Map<string, Pending>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
   readonly #chains = new Map<string, Promise<void>>();
+  readonly #commentChains = new Map<string, Promise<unknown>>();
   readonly #inflight = new Set<Promise<unknown>>();
   readonly #listeners = new Set<StudioEventListener>();
   readonly #viewports = new Map<object, Viewport>();
@@ -157,7 +176,7 @@ export class StudioCore {
     this.#timers.clear();
     clearTimeout(this.#busyTimer);
     await this.#watcher?.close();
-    await Promise.all([...this.#inflight, ...this.#chains.values()]);
+    await Promise.all([...this.#inflight, ...this.#chains.values(), ...this.#commentChains.values()]);
     await this.#scheduler.stop();
     await this.#renderer.close();
     this.#listeners.clear();
@@ -283,7 +302,7 @@ export class StudioCore {
     const runtime = this.#requireProject(workspace, slug);
     const chosen = this.#validTheme(runtime, theme);
     const file = snapshotPath(runtime.state.dir, frameId, version, chosen, level);
-    const exists = level === SNAPSHOT_LEVEL && (await access(file).then(() => true, () => false));
+    const exists = SNAPSHOT_LEVELS.includes(level as SnapshotLevelName) && (await access(file).then(() => true, () => false));
     if (!exists) throw new StudioError('SNAPSHOT_NOT_FOUND', `Chưa có ảnh ${level} của ${frameId} ở phiên bản ${version}, theme ${chosen}`);
     return file;
   }
@@ -296,6 +315,119 @@ export class StudioCore {
 
   projectDir(workspace: string, slug: string): string {
     return projectDir(this.home, workspace, slug);
+  }
+
+  // ---- E7: comment ------------------------------------------------------------------------------------
+
+  /** Comment của project kèm vị trí ghim, giải neo trên bản đồ node của phiên bản hiện tại ở `theme` (AC20). */
+  async listComments(workspace: string, slug: string, theme?: Theme): Promise<CommentsResponse> {
+    const runtime = this.#requireProject(workspace, slug);
+    const chosen = this.#validTheme(runtime, theme);
+    const comments = runtime.state.comments().sort((a, b) => a.id.localeCompare(b.id));
+    const maps = new Map<string, FrameNodes | undefined>();
+    for (const frame of new Set(comments.map((comment) => comment.frame))) {
+      const version = runtime.frames.get(frame)?.version;
+      maps.set(frame, version ? await this.#readNodes(runtime.state.dir, frame, version, chosen) : undefined);
+    }
+    return { comments, pins: computePins(comments, (frame) => maps.get(frame)) };
+  }
+
+  async createComment(workspace: string, slug: string, body: CreateCommentBody, actor: Actor = humanActor()): Promise<Comment> {
+    const runtime = this.#requireProject(workspace, slug);
+    const frameVersion = this.#frameVersion(runtime, body.frame);
+    const now = new Date();
+    const id = newUlid(now.getTime());
+    const comment = CommentSchema.parse({
+      schemaVersion: 1,
+      id,
+      project: runtime.state.ref,
+      frame: body.frame,
+      frameVersion,
+      anchor: body.anchor,
+      status: 'open',
+      createdBy: actor,
+      createdAt: now.toISOString(),
+      messages: [newMessage(actor, body.body, now)],
+    });
+    return this.#writeComment(runtime, id, () => comment);
+  }
+
+  async addCommentMessage(workspace: string, slug: string, id: string, body: string, actor: Actor = humanActor()): Promise<Comment> {
+    const runtime = this.#requireProject(workspace, slug);
+    return this.#writeComment(runtime, id, (current) => {
+      const comment = existing(current, id);
+      return { ...comment, messages: [...comment.messages, newMessage(actor, body)] };
+    });
+  }
+
+  /** Đổi trạng thái thread theo luật AC27 (`applyStatusChange`). */
+  async setCommentStatus(workspace: string, slug: string, id: string, change: PatchCommentBody, actor: Actor = humanActor()): Promise<Comment> {
+    const runtime = this.#requireProject(workspace, slug);
+    return this.#writeComment(runtime, id, (current) => {
+      const comment = existing(current, id);
+      return applyStatusChange(comment, { ...change, actor, frameVersion: runtime.frames.get(comment.frame)?.version ?? comment.frameVersion });
+    });
+  }
+
+  #frameVersion(runtime: ProjectRuntime, frame: string): string {
+    const version = listFrames(runtime.state).some((candidate) => candidate.id === frame) ? runtime.frames.get(frame)?.version : undefined;
+    if (!version) throw new StudioError('FRAME_NOT_FOUND', `Không có frame "${frame}" trong project`);
+    return version;
+  }
+
+  /**
+   * Ghi một comment, tuần tự theo từng comment: đọc bản hiện tại (trên đĩa, để không đè lên lần sửa tay chưa được watcher báo),
+   * đổi, ghi nguyên tử, rồi đối chiếu vào index. Sự kiện chỉ do bước đối chiếu phát (`#syncComment`), nên lần ghi này và lần
+   * watcher bắt lại chính nó chỉ cho một sự kiện.
+   */
+  async #writeComment(runtime: ProjectRuntime, id: string, change: (current: Comment | undefined) => Comment): Promise<Comment> {
+    const rel = commentRel(id);
+    const chainKey = `${runtime.state.ref}/${id}`;
+    const previous = this.#commentChains.get(chainKey) ?? Promise.resolve();
+    const run = async (): Promise<Comment> => {
+      const current = await this.#readComment(runtime, rel);
+      const next = CommentSchema.parse(change(current));
+      await mkdir(join(runtime.state.dir, 'comments'), { recursive: true });
+      await writeJsonAtomic(join(runtime.state.dir, rel), next);
+      await this.#serialize(runtime.state.ref, () => this.#syncComment(runtime, rel, false));
+      return next;
+    };
+    const next = previous.then(run, run);
+    const settled = next.catch(() => undefined);
+    this.#commentChains.set(chainKey, settled);
+    void settled.then(() => {
+      if (this.#commentChains.get(chainKey) === settled) this.#commentChains.delete(chainKey);
+    });
+    return next;
+  }
+
+  /** Bản hợp lệ của comment: từ đĩa, không đọc được hay sai schema thì bản hợp lệ gần nhất trong index. */
+  async #readComment(runtime: ProjectRuntime, rel: string): Promise<Comment | undefined> {
+    try {
+      const parsed = CommentSchema.safeParse(JSON.parse(await readFile(join(runtime.state.dir, rel), 'utf8')));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // Chưa có file, hoặc đang ghi dở: dùng bản trong index.
+    }
+    return runtime.state.file<Comment>(rel);
+  }
+
+  /** Đọc lại một file comment vào index và phát đúng một sự kiện nếu nội dung hợp lệ đổi. Gọi trong hàng đợi của project. */
+  async #syncComment(runtime: ProjectRuntime, rel: string, quiet: boolean): Promise<void> {
+    const before = runtime.state.file<Comment>(rel);
+    await runtime.state.refresh(rel);
+    const after = runtime.state.file<Comment>(rel);
+    if (quiet || !after || JSON.stringify(after) === JSON.stringify(before)) return;
+    this.#emit({ event: before ? 'comment.updated' : 'comment.created', data: { project: runtime.state.ref, id: after.id } });
+  }
+
+  async #readNodes(dir: string, frame: string, version: string, theme: Theme): Promise<FrameNodes | undefined> {
+    try {
+      const parsed = FrameNodesSchema.safeParse(JSON.parse(await readFile(nodesPath(dir, frame, version, theme), 'utf8')));
+      return parsed.success && parsed.data.frame === frame && parsed.data.version === version && parsed.data.theme === theme ? parsed.data : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   // ---- Client đang xem gì -----------------------------------------------------------------------------
@@ -401,7 +533,12 @@ export class StudioCore {
 
     let changed = false;
     if (pending.rescan) changed = await state.rescan();
-    else for (const rel of pending.rels) changed = (await state.refresh(rel)) || changed;
+    else {
+      for (const rel of pending.rels) {
+        if (isCommentRel(rel)) await this.#syncComment(runtime, rel, initial);
+        else changed = (await state.refresh(rel)) || changed;
+      }
+    }
 
     const project = state.project;
     const wasAnnounced = runtime.announced;
@@ -431,7 +568,10 @@ export class StudioCore {
     let force = false;
     for (const rel of rels) {
       const [first, second] = rel.split('/');
-      if (first === 'system' || first === 'tokens') all = force = true;
+      if (first === 'system' || first === 'tokens') {
+        all = true;
+        force = !initial;
+      }
       else if (rel === 'project.json') all = true;
       else if (first === 'screens') {
         const id = frameIdForFile(frames, rel);
@@ -508,12 +648,13 @@ export class StudioCore {
     if (!runtime || !frame || !known || known.version !== job.version) return;
 
     const dir = runtime.state.dir;
-    const png = snapshotPath(dir, frame.id, job.version, job.theme, SNAPSHOT_LEVEL);
+    const images = SNAPSHOT_LEVELS.map((level) => snapshotPath(dir, frame.id, job.version, job.theme, level));
     const checks = checksPath(dir, frame.id, job.version, job.theme);
+    const nodes = nodesPath(dir, frame.id, job.version, job.theme);
 
     let result: RenderResult;
     let rendered = false;
-    const cached = job.force ? undefined : await this.#readCachedChecks(png, checks, frame.id, job.version, job.theme);
+    const cached = job.force ? undefined : await this.#readCachedChecks(images, checks, nodes, frame.id, job.version, job.theme);
     if (cached) {
       result = { version: job.version, status: 'ok', counts: cached };
     } else {
@@ -529,10 +670,12 @@ export class StudioCore {
           width,
           height,
         });
-        await mkdir(join(png, '..'), { recursive: true });
-        await writeFileAtomic(png, output.png);
+        await mkdir(join(images[0] as string, '..'), { recursive: true });
+        for (const [index, level] of SNAPSHOT_LEVELS.entries()) await writeFileAtomic(images[index] as string, output.images[level]);
         await mkdir(join(checks, '..'), { recursive: true });
         await writeJsonAtomic(checks, output.checks);
+        await mkdir(join(nodes, '..'), { recursive: true });
+        await writeJsonAtomic(nodes, output.nodes);
         result = { version: job.version, status: 'ok', counts: output.checks.counts };
         rendered = true;
       } catch (error) {
@@ -548,16 +691,18 @@ export class StudioCore {
 
     const base = { project: job.ref, id: frame.id, version: job.version, theme: job.theme };
     if (result.status === 'ok') {
-      this.#emit({ event: 'frame.snapshot', data: { ...base, levels: [SNAPSHOT_LEVEL] } });
+      this.#emit({ event: 'frame.snapshot', data: { ...base, levels: SNAPSHOT_LEVELS } });
       this.#emit({ event: 'frame.checks', data: { ...base, counts: result.counts } });
     } else {
       this.#emit({ event: 'frame.error', data: { ...base, ...result.error } });
     }
   }
 
-  async #readCachedChecks(png: string, checks: string, frame: string, version: string, theme: Theme): Promise<CheckCounts | undefined> {
+  /** Kết quả đã lưu chỉ đủ khi có cả ba mức ảnh, checks và nodes (AC20). */
+  async #readCachedChecks(images: string[], checks: string, nodes: string, frame: string, version: string, theme: Theme): Promise<CheckCounts | undefined> {
     try {
-      await access(png);
+      for (const image of images) await access(image);
+      await access(nodes);
       const parsed = FrameChecksSchema.safeParse(JSON.parse(await readFile(checks, 'utf8')));
       return parsed.success && parsed.data.frame === frame && parsed.data.version === version && parsed.data.theme === theme ? parsed.data.counts : undefined;
     } catch {
