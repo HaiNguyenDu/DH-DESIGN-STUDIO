@@ -1,40 +1,9 @@
 import type { RequestListener } from 'node:http';
-import { sendNotFound, sendTokenError } from './lan-access';
-import { loadProject } from './lan-project';
-import type { LanSessionStore } from './lan-session';
-import { resolveInside, safeSegments, sendFile } from './lan-static';
-
-export const NAV_VERSION = 1;
-
-/** Frame navigation script: catches click/Enter on [data-nav] and receives the theme from the app. */
-export const NAV_SCRIPT_SOURCE = `(function(){
-var V=${NAV_VERSION};
-var origin=(location.ancestorOrigins&&location.ancestorOrigins[0])||'*';
-function go(e){
-var el=e.target&&e.target.closest?e.target.closest('[data-nav]'):null;
-if(!el)return;
-var target=el.getAttribute('data-nav');
-if(!target)return;
-e.preventDefault();
-parent.postMessage({version:V,type:'nav',target:target},origin);
-}
-document.addEventListener('click',go);
-document.addEventListener('keydown',function(e){if(e.key==='Enter')go(e);});
-window.addEventListener('message',function(e){
-var d=e.data;
-if(e.source!==parent||!d||d.version!==V||d.type!=='theme')return;
-if(d.value==='light'||d.value==='dark')document.documentElement.setAttribute('data-theme',d.value);
-});
-})();`;
-
-/** FRAME_CSP forbids inline scripts, so the script is served same-origin from a fixed path. */
-export const NAV_SCRIPT_PATH = '/__lan-nav.js';
-export const NAV_SCRIPT = `<script src="${NAV_SCRIPT_PATH}"></script>`;
-
-export function injectNavScript(html: string): string {
-  const at = html.toLowerCase().lastIndexOf('</body>');
-  return at === -1 ? html + NAV_SCRIPT : html.slice(0, at) + NAV_SCRIPT + html.slice(at);
-}
+import { injectRuntime, RUNTIME_ROUTE, runtimeFile } from '@studio/frame-runtime';
+import { sendNotFound, sendTokenError } from './lan-access.js';
+import { loadProject } from './lan-project.js';
+import type { LanSessionStore } from './lan-session.js';
+import { resolveInside, safeSegments, sendFile } from './lan-static.js';
 
 /** Top-level project folders a prototype may load; comments, reviews, docs, exports and data stay private. */
 const FRAME_DIRS = new Set(['screens', 'system', 'assets']);
@@ -48,14 +17,8 @@ export interface FrameListenerOptions {
 export function createFrameListener({ home, sessions }: FrameListenerOptions): RequestListener {
   return async (req, res) => {
     const pathname = (req.url ?? '').split(/[?#]/)[0] ?? '';
-    if (pathname === NAV_SCRIPT_PATH) {
-      res.writeHead(200, {
-        'Content-Type': 'text/javascript; charset=utf-8',
-        'Content-Length': Buffer.byteLength(NAV_SCRIPT_SOURCE),
-      });
-      res.end(req.method === 'HEAD' ? undefined : NAV_SCRIPT_SOURCE);
-      return;
-    }
+    // The same frame-runtime as the canvas: it reports [data-nav] taps and applies the app theme.
+    if (pathname === RUNTIME_ROUTE) return sendFile(req, res, runtimeFile);
     const parts = pathname.split('/');
     if (parts[0] !== '' || parts[1] !== '__lan') return sendNotFound(res);
 
@@ -79,6 +42,6 @@ export function createFrameListener({ home, sessions }: FrameListenerOptions): R
 
     const file = await resolveInside(loaded.dir, rest);
     if (!file) return sendNotFound(res);
-    await sendFile(req, res, file, injectNavScript);
+    await sendFile(req, res, file, (html) => injectRuntime(html, undefined));
   };
 }

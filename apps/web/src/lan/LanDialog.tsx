@@ -2,10 +2,10 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Check, CircleAlert, Clock, Copy, Eye, Power, Wifi, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { vi } from '../i18n/vi';
-import { QrCode } from './QrCode';
-import { formatHms } from './useLanSession';
-import type { LanSession } from './useLanSession';
+import { vi } from '../i18n/vi.js';
+import { QrCode } from './QrCode.js';
+import { formatHms } from './useLanSession.js';
+import type { LanSession } from './useLanSession.js';
 import './lan.css';
 
 const t = vi.lan;

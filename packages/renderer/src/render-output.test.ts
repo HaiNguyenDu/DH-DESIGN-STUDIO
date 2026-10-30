@@ -1,0 +1,94 @@
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import sharp from 'sharp';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FrameNodesSchema } from '@studio/contract';
+import { ChromiumPool } from './chromium-pool.js';
+import type { RenderOutput } from './types.js';
+
+const SAMPLE = resolve(import.meta.dirname, '../../../fixtures/sample-project');
+// android-medium
+const WIDTH = 412;
+const HEIGHT = 915;
+
+describe('AC3, AC20: ảnh nhiều mức và bản đồ node của một lần render', () => {
+  let dir: string;
+  let output: RenderOutput;
+  const pool = new ChromiumPool({ pages: 1, jobTimeoutMs: 30_000 });
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'studio-render-output-'));
+    await cp(SAMPLE, dir, { recursive: true });
+    await pool.start();
+    output = await pool.render({
+      frame: 'S07',
+      version: '0123456789ab',
+      theme: 'light',
+      projectDir: dir,
+      file: join(dir, 'screens/S07/index.html'),
+      device: 'android-medium',
+      width: WIDTH,
+      height: HEIGHT,
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await pool.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('đủ ba mức ảnh, đúng định dạng và kích thước', async () => {
+    expect(Object.keys(output.images).sort()).toEqual(['0.25x', '1x', '2x']);
+    const sizes = await Promise.all(Object.values(output.images).map(async (image) => {
+      const { format, width, height } = await sharp(image).metadata();
+      return { format, width, height };
+    }));
+    expect(Object.fromEntries(Object.keys(output.images).map((level, index) => [level, sizes[index]]))).toEqual({
+      '2x': { format: 'png', width: WIDTH * 2, height: HEIGHT * 2 },
+      '1x': { format: 'webp', width: WIDTH, height: HEIGHT },
+      '0.25x': { format: 'webp', width: Math.round(WIDTH / 4), height: Math.round(HEIGHT / 4) },
+    });
+  });
+
+  it('mức nhỏ giữ nội dung của ảnh gốc, không phải ảnh trống', async () => {
+    const { data } = await sharp(output.images['0.25x']).raw().toBuffer({ resolveWithObject: true });
+    expect(new Set(data).size).toBeGreaterThan(8);
+  });
+
+  it('nodes.json đúng schema và có hộp, chữ của S07.optionA', () => {
+    expect(FrameNodesSchema.safeParse(output.nodes).success).toBe(true);
+    expect(output.nodes).toMatchObject({ frame: 'S07', version: '0123456789ab', theme: 'light' });
+    const option = output.nodes.nodes['S07.optionA'];
+    expect(option).toBeDefined();
+    expect(option?.rect.width).toBeGreaterThan(0);
+    expect(option?.rect.height).toBeGreaterThan(0);
+    expect(option!.rect.x + option!.rect.width).toBeLessThanOrEqual(WIDTH);
+    expect(option?.text.length).toBeGreaterThan(0);
+  });
+
+  it('chữ dài bị cắt còn tối đa 200 ký tự, id trùng hoặc sai dạng bị bỏ', async () => {
+    await mkdir(join(dir, 'screens/S01'), { recursive: true });
+    await writeFile(
+      join(dir, 'screens/S01/long.html'),
+      `<!doctype html><html><body>
+<p data-node="S01.long">${'😀'.repeat(150)}</p>
+<p data-node="S01.dup">đầu</p><p data-node="S01.dup">sau</p><p data-node="not a node">x</p>
+</body></html>`,
+    );
+    const result = await pool.render({
+      frame: 'S01',
+      version: 'ffffffffffff',
+      theme: 'light',
+      projectDir: dir,
+      file: join(dir, 'screens/S01/long.html'),
+      device: 'android-medium',
+      width: WIDTH,
+      height: HEIGHT,
+    });
+    expect(Object.keys(result.nodes.nodes).sort()).toEqual(['S01.dup', 'S01.long']);
+    expect(result.nodes.nodes['S01.long']?.text).toBe('😀'.repeat(100));
+    expect(result.nodes.nodes['S01.dup']?.text).toBe('đầu');
+    expect(FrameNodesSchema.safeParse(result.nodes).success).toBe(true);
+  }, 60_000);
+});

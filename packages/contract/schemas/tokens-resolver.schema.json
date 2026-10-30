@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "const": "https://www.designtokens.org/schemas/2025.10/resolver.json"
+    },
+    "version": {
+      "type": "string",
+      "const": "2025.10"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "sets": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "sources": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "$ref": {
+                    "type": "string",
+                    "pattern": "^(?:tokens\\.json|themes\\/(?:light|dark)\\.tokens\\.json)$"
+                  }
+                },
+                "required": [
+                  "$ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "sources"
+          ],
+          "additionalProperties": false
+        },
+        "theme": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "sources": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "$ref": {
+                    "type": "string",
+                    "pattern": "^(?:tokens\\.json|themes\\/(?:light|dark)\\.tokens\\.json)$"
+                  }
+                },
+                "required": [
+                  "$ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "sources"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "base"
+      ],
+      "additionalProperties": false
+    },
+    "modifiers": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "default": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "contexts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "light",
+                  "dark"
+                ]
+              },
+              "additionalProperties": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "$ref": {
+                      "type": "string",
+                      "pattern": "^(?:tokens\\.json|themes\\/(?:light|dark)\\.tokens\\.json)$"
+                    }
+                  },
+                  "required": [
+                    "$ref"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "required": [
+            "default",
+            "contexts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "theme"
+      ],
+      "additionalProperties": false
+    },
+    "resolutionOrder": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "$ref": {
+            "type": "string",
+            "pattern": "^#\\/(?:sets|modifiers)\\/(?:base|theme)$"
+          }
+        },
+        "required": [
+          "$ref"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "$extensions": {
+      "type": "object",
+      "properties": {
+        "studio.contract": {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            }
+          },
+          "required": [
+            "schemaVersion"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "studio.contract"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  "required": [
+    "version",
+    "sets",
+    "resolutionOrder",
+    "$extensions"
+  ],
+  "additionalProperties": false
+}

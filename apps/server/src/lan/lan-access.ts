@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import { applySecurityHeaders } from '../common/security';
-import type { LanErrorCode } from './lan-session';
+import { applySecurityHeaders } from '../common/security.js';
+import type { LanErrorCode } from './lan-session.js';
 
 export function sendJson(res: ServerResponse, status: number, body: unknown, head = false): void {
   const payload = JSON.stringify(body);

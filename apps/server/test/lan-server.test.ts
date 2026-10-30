@@ -3,9 +3,9 @@ import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_APP_PORT, DEFAULT_FRAME_PORT } from '../src/app-server';
-import { FRAME_CSP } from '../src/common/security';
-import { NAV_SCRIPT, NAV_SCRIPT_PATH } from '../src/lan/lan-frames';
+import { injectRuntime, RUNTIME_ROUTE } from '@studio/frame-runtime';
+import { FRAME_CSP } from '../src/common/security.js';
+import { DEFAULT_APP_PORT, DEFAULT_FRAME_PORT } from '../src/main.js';
 import {
   enableLan,
   FIXTURE_HOME,
@@ -22,8 +22,8 @@ import {
   TWO_HOURS,
   upgradeStatus,
   WS,
-} from './helpers';
-import type { Harness, Res } from './helpers';
+} from './helpers.js';
+import type { Harness, Res } from './helpers.js';
 
 const FRAME_CSP_DOCS =
   "default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'";
@@ -67,8 +67,9 @@ describe('AC1: mặc định chỉ nghe 127.0.0.1', () => {
   });
 
   it('mọi listener bind 127.0.0.1, không có listener LAN khi chưa bật', () => {
+    // Local app (4317) and local frame origin (4318).
     const servers = listeners();
-    expect(servers).toHaveLength(1);
+    expect(servers).toHaveLength(2);
     for (const s of servers) {
       const addr = s.address() as AddressInfo;
       expect(addr.address).toBe('127.0.0.1');
@@ -98,7 +99,8 @@ describe('AC2: bật LAN', () => {
 
     // Listener LAN là cổng trong url, bind đúng lanHost.
     const lanPort = Number(m![1]);
-    const lan = listeners().filter((s) => s.listening && (s.address() as AddressInfo).port !== Number(new URL(h.local).port));
+    const localPorts = [h.server.port, h.server.framePort];
+    const lan = listeners().filter((s) => s.listening && !localPorts.includes((s.address() as AddressInfo).port));
     expect(lan).toHaveLength(2);
     expect(lan.map((s) => (s.address() as AddressInfo).port)).toContain(lanPort);
     for (const s of lan) expect((s.address() as AddressInfo).address).toBe('127.0.0.1');
@@ -139,7 +141,7 @@ describe('AC2: bật LAN', () => {
   it('không có mạng LAN trả 503 LAN_NO_NETWORK', async () => {
     await h.close();
     h = await startHarness({
-      lanHost: undefined,
+      host: undefined,
       networkInterfaces: () => ({
         lo0: [{ address: '127.0.0.1', netmask: '255.0.0.0', family: 'IPv4', mac: '', internal: true, cidr: null }],
       }),
@@ -154,7 +156,7 @@ describe('AC2: bật LAN', () => {
     for (const lanHost of ['0.0.0.0', '::']) {
       await h.close();
       listenSpy.mockClear();
-      h = await startHarness({ lanHost });
+      h = await startHarness({ host: lanHost });
       const res = await postJson(`${h.local}/api/lan`, { workspace: WS, project: PROJECT });
       expect(res.status).toBe(503);
       expect(res.json()).toEqual({ code: 'LAN_NO_NETWORK' });
@@ -193,13 +195,13 @@ describe('AC3: token hợp lệ', () => {
     expect(res.headers['content-type']).toMatch(/^text\/html/);
     expect(res.headers['content-security-policy']).toBe(FRAME_CSP_DOCS);
     expect(FRAME_CSP).toBe(FRAME_CSP_DOCS);
-    expect(res.text).toContain(`${NAV_SCRIPT}</body>`);
-    expect(res.text).toBe(before.replace('</body>', `${NAV_SCRIPT}</body>`));
+    expect(res.text).toContain(`<script src="${RUNTIME_ROUTE}" data-mode="canvas"></script></body>`);
+    expect(res.text).toBe(injectRuntime(before, undefined));
 
     expect(await readFile(path.join(h.home, S07), 'utf8')).toBe(before);
     expect(before).not.toContain('<script');
 
-    const nav = await request(new URL(NAV_SCRIPT_PATH, frameBase).href);
+    const nav = await request(new URL(RUNTIME_ROUTE, frameBase).href);
     expect(nav.status).toBe(200);
     expect(nav.headers['content-type']).toMatch(/javascript/);
     expect(nav.text).not.toContain(e.token);
@@ -494,7 +496,7 @@ describe('AC7: header bảo mật', () => {
       await request(`${frameBase}screens/S07/index.html`),
       await request(`${frameBase}system/tokens.css`),
       await request(`${frameBase}khong-co.html`),
-      await request(`${frameOrigin}${NAV_SCRIPT_PATH}`),
+      await request(`${frameOrigin}${RUNTIME_ROUTE}`),
       await request(`${frameOrigin}/__lan/sai/${WS}/${PROJECT}/screens/S07/index.html`),
       await request(`${frameBase}screens/S07/index.html`, { method: 'PUT' }),
       await request(frameOrigin, { rawPath: `/__lan/${e.token}/${WS}/${PROJECT}/../secret.txt` }),

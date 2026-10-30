@@ -1,3 +1,11 @@
+/* Component rules from the mockup components.css that the Studio stylesheet does not carry. */
+.lan-facts{display:flex;flex-direction:column;gap:var(--space-xs);margin:0;padding:0;list-style:none}
+.lan-facts li{display:flex;align-items:flex-start;gap:var(--space-xs)}
+.lan-facts .icon-box{color:var(--color-text-secondary)}
+.qr{display:inline-flex;padding:var(--space-xs);background:var(--color-qr-bg);color:var(--color-qr-fg);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-e2)}
+.qr__img{display:block;width:160px;height:160px;fill:currentColor;shape-rendering:crispEdges}
+.countdown{display:flex;align-items:center;gap:var(--space-xs);color:var(--color-text-secondary)}
+.countdown__val{color:var(--color-text);font-weight:var(--text-subhead-weight);font-variant-numeric:tabular-nums}
 /* Page-level rules from screens/lan-dialog.html. */
 .lan-scrim{--scrim-a:40%;padding-top:96px}
 :root[data-theme="dark"] .lan-scrim{--scrim-a:60%}

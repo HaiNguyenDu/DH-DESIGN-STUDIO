@@ -2,8 +2,17 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Design Studio</title>
+    <script>
+      // Áp theme Studio trước khi vẽ để không loé sai theme (cùng luật với theme/studio-theme.ts).
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem('studio.theme'); } catch (e) {}
+        var dark = stored === 'dark' || ((stored !== 'light') && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-studio-theme', dark ? 'dark' : 'light');
+      })();
+    </script>
   </head>
   <body class="studio">
     <div id="root"></div>

@@ -10,7 +10,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 const crypto = await import('node:crypto');
-const { generateToken, LAN_TTL_MS, LanSessionStore } = await import('../src/lan/lan-session');
+const { generateToken, LAN_TTL_MS, LanSessionStore } = await import('../src/lan/lan-session.js');
 
 describe('LanSessionStore', () => {
   let now = 1_000_000;

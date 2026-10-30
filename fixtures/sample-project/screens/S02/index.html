@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S02 · Chọn hạng bằng</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+</head>
+<body>
+  <main class="frame" data-node="S02" data-role="Frame">
+    <div class="c-status-bar" data-node="S02.statusBar" data-role="System/StatusBar"></div>
+
+    <header class="c-top-bar" data-node="S02.topBar" data-role="TopBar">
+      <button class="c-text-button t-body" data-node="S02.back" data-role="TextButton" data-nav="back">Quay lại</button>
+      <span class="t-title-sm" data-node="S02.title">Hạng bằng</span>
+      <span data-node="S02.spacer"></span>
+    </header>
+
+    <section class="scroll" data-node="S02.body">
+      <div class="c-page" data-node="S02.content">
+        <h1 class="t-title-lg" data-node="S02.heading">Bạn thi hạng nào?</h1>
+        <button class="c-list-row" data-node="S02.classB1" data-role="ListRow/Class" data-nav="S03">
+          <span class="t-title-sm" data-node="S02.classB1Name">Hạng B1</span>
+          <span class="t-caption c-muted" data-node="S02.classB1Desc">Số tự động</span>
+        </button>
+        <button class="c-list-row" data-node="S02.classB" data-role="ListRow/Class" data-nav="S03">
+          <span class="t-title-sm" data-node="S02.classBName">Hạng B</span>
+          <span class="t-caption c-muted" data-node="S02.classBDesc">Số sàn và số tự động</span>
+        </button>
+        <button class="c-list-row" data-node="S02.classC1" data-role="ListRow/Class" data-nav="S03">
+          <span class="t-title-sm" data-node="S02.classC1Name">Hạng C1</span>
+          <span class="t-caption c-muted" data-node="S02.classC1Desc">Xe tải đến 7,5 tấn</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="c-gesture-bar" data-node="S02.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

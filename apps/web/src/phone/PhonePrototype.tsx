@@ -1,9 +1,12 @@
+import { appMessage } from '@studio/contract/runtime-messages';
+import type { RuntimeMessage } from '@studio/contract/runtime-messages';
 import { ArrowLeft, ClockAlert, Link2Off, Moon, RotateCcw, Sun } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { vi } from '../i18n/vi';
-import { canGoBack, currentFrame, popFrame, pushFrame, startHistory } from '../prototype/navigation';
-import type { NavHistory } from '../prototype/navigation';
+import { useRuntimeMessages } from '../canvas/useRuntimeMessages.js';
+import { vi } from '../i18n/vi.js';
+import { historyReducer, resolveNav } from '../prototype/navigation.js';
+import type { HistoryAction, NavRequest } from '../prototype/navigation.js';
 import './phone.css';
 
 const t = vi.phone;
@@ -15,8 +18,6 @@ const CHROME_HEIGHT = 56 + 24;
 const CHECK_INTERVAL_MS = 30_000;
 const TOAST_MS = 2400;
 const SLIDE_MS = 240;
-/** Message protocol version of the frame navigation script (server lan-frames.ts NAV_VERSION). */
-const NAV_VERSION = 1;
 
 interface PrototypeData {
   project: { workspace: string; slug: string; name: string };
@@ -158,7 +159,7 @@ interface PrototypeViewerProps {
 
 function PrototypeViewer({ data, onNavigate }: PrototypeViewerProps) {
   const start = data.startFrame ?? '';
-  const [history, setHistory] = useState<NavHistory>(() => startHistory(start));
+  const [history, setHistory] = useState<readonly string[]>(() => [start]);
   const [theme, setTheme] = useState<Theme>('light');
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const [viewport, setViewport] = useState(viewportSize);
@@ -168,7 +169,8 @@ function PrototypeViewer({ data, onNavigate }: PrototypeViewerProps) {
   const direction = useRef(0);
 
   const frameOrigin = new URL(data.frameBase).origin;
-  const current = currentFrame(history);
+  const frameIds = useMemo(() => new Set(data.frames.map((f) => f.id)), [data.frames]);
+  const current = history[history.length - 1] ?? start;
   const frame = data.frames.find((f) => f.id === current);
 
   useEffect(() => {
@@ -185,15 +187,15 @@ function PrototypeViewer({ data, onNavigate }: PrototypeViewerProps) {
 
   const sendTheme = useCallback(
     (value: Theme) => {
-      iframeRef.current?.contentWindow?.postMessage({ version: NAV_VERSION, type: 'theme', value }, frameOrigin);
+      iframeRef.current?.contentWindow?.postMessage(appMessage('set-theme', { theme: value }), frameOrigin);
     },
     [frameOrigin],
   );
 
   const change = useCallback(
-    (next: (h: NavHistory) => NavHistory, dir: number) => {
-      const updated = next(history);
-      if (currentFrame(updated) !== currentFrame(history)) {
+    (action: HistoryAction, dir: number) => {
+      const updated = historyReducer(history, action);
+      if (updated[updated.length - 1] !== current) {
         direction.current = dir;
         // Hide the old screen until the new one has loaded, then slide it in.
         if (!prefersReducedMotion() && slideRef.current) slideRef.current.style.opacity = '0';
@@ -201,37 +203,33 @@ function PrototypeViewer({ data, onNavigate }: PrototypeViewerProps) {
       setHistory(updated);
       onNavigate();
     },
-    [history, onNavigate],
+    [history, current, onNavigate],
   );
 
-  const goBack = useCallback(() => change(popFrame, -1), [change]);
-  const goHome = useCallback(() => change(() => startHistory(start), -1), [change, start]);
+  const goBack = useCallback(() => change({ type: 'back' }, -1), [change]);
+  const goHome = useCallback(() => change({ type: 'reset', start }, -1), [change, start]);
 
   const navigate = useCallback(
-    (target: string) => {
-      if (target === 'back') return goBack();
-      if (!data.frames.some((f) => f.id === target)) {
-        setToast({ text: t.missingTarget(target), id: Date.now() });
-        return;
-      }
-      change((h) => pushFrame(h, target), 1);
+    (request: NavRequest) => {
+      const result = resolveNav(request, history, frameIds);
+      if (result.kind === 'go') change({ type: 'push', target: result.target }, 1);
+      else if (result.kind === 'back') goBack();
+      else if (result.kind === 'missing') setToast({ text: t.missingTarget(result.target), id: Date.now() });
     },
-    [data.frames, change, goBack],
+    [history, frameIds, change, goBack],
   );
 
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (e.origin !== frameOrigin || e.source !== iframeRef.current?.contentWindow) return;
-      const msg = e.data as { version?: unknown; type?: unknown; target?: unknown } | null;
-      if (!msg || msg.version !== NAV_VERSION || msg.type !== 'nav' || typeof msg.target !== 'string') return;
-      navigate(msg.target);
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [frameOrigin, navigate]);
+  // The frame-runtime checks origin, source and version; it reports [data-nav] taps once in prototype mode.
+  useRuntimeMessages(iframeRef, frameOrigin, (message: RuntimeMessage) => {
+    if (message.type === 'ready') {
+      iframeRef.current?.contentWindow?.postMessage(appMessage('set-mode', { mode: 'prototype' }), frameOrigin);
+      sendTheme(theme);
+    } else if (message.type === 'nav') {
+      navigate({ target: message.target, transition: message.transition });
+    }
+  });
 
   const onFrameLoad = () => {
-    sendTheme(theme);
     const el = slideRef.current;
     const dir = direction.current;
     direction.current = 0;
@@ -294,7 +292,7 @@ function PrototypeViewer({ data, onNavigate }: PrototypeViewerProps) {
           className="btn btn--ghost btn--icon btn--touch"
           type="button"
           aria-label={t.back}
-          disabled={!canGoBack(history)}
+          disabled={history.length < 2}
           onClick={goBack}
         >
           <ArrowLeft className="icon" aria-hidden />

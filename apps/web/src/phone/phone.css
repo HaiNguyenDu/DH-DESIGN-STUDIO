@@ -1,4 +1,17 @@
 /* Page-level rules from screens/phone-prototype.html, laid out on a real phone viewport. */
+
+/* Component rules from the mockup components.css that the Studio stylesheet does not carry. */
+.phone__screen{position:relative;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto}
+.mbar{display:flex;align-items:center;gap:var(--space-xxs);flex:none;padding:var(--space-xxs) var(--space-xs) calc(var(--space-xxs) + env(safe-area-inset-bottom,0px));border-top:1px solid var(--color-border);box-shadow:var(--edge)}
+.mbar__title{display:flex;align-items:center;gap:var(--space-xs);flex:1;min-width:0;padding:0 var(--space-xxs);overflow:hidden;white-space:nowrap;font-size:var(--text-heading-size);line-height:var(--text-heading-line);font-weight:var(--text-heading-weight)}
+.mbar__title .mono{color:var(--color-text-secondary);font-weight:var(--text-body-weight)}
+.mbar__name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mstate{flex:1;display:flex;flex-direction:column;padding:calc(var(--space-2xl) + env(safe-area-inset-top,0px)) var(--space-lg) calc(var(--space-lg) + env(safe-area-inset-bottom,0px))}
+.mstate__main{flex:1;display:flex;flex-direction:column;justify-content:center;gap:var(--space-md)}
+.mstate__icon{display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:linear-gradient(180deg,var(--color-surface),var(--color-subtle));border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--edge),var(--shadow-e1);color:var(--color-text-secondary)}
+.mstate__title{margin:0;font-size:var(--text-title-size);line-height:var(--text-title-line);font-weight:var(--text-title-weight);letter-spacing:-0.017em}
+.mstate__text{margin:0;font-size:var(--text-heading-size);line-height:var(--text-heading-line);font-weight:var(--text-body-weight);color:var(--color-text-secondary)}
+.mstate__actions{display:flex;flex-direction:column;gap:var(--space-xs)}
 .phone-page{position:relative;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;background:var(--color-panel);color:var(--color-text)}
 
 /* Frame area: the 412 wide frame scaled to the viewport width */

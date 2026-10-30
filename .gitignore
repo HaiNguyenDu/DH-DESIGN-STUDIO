@@ -1,5 +1,16 @@
 node_modules
 dist
+.tsbuild
 *.tsbuildinfo
-test-results
+fixtures/perf-project
+.studio
 playwright-report
+test-results
+.e2e-home
+.e2e-home.pid
+.e2e-home.boots
+.e2e-home.renders
+.e2e-lan-home
+.e2e-lan-home.pid
+.e2e-lan-home.boots
+.e2e-lan-home.renders

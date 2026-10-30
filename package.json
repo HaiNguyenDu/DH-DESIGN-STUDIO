@@ -1,23 +1,37 @@
 {
-  "name": "dh-design-studio",
+  "name": "design-studio",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
-    "test": "npm run test --workspaces --if-present",
-    "e2e": "playwright test"
+    "typecheck": "tsc -b",
+    "prepare:dist": "tsc -b && npm run build -w @studio/frame-runtime",
+    "pretest": "npm run prepare:dist",
+    "test": "vitest run",
+    "pretest:e2e": "npm run prepare:dist",
+    "test:e2e": "playwright test",
+    "dev": "npm run dev -w @studio/web",
+    "predev:server": "npm run prepare:dist",
+    "dev:server": "npm run dev -w @studio/server",
+    "build": "tsc -b && npm run build --workspaces --if-present",
+    "schema:export": "npm run schema:export -w @studio/contract",
+    "fixtures:perf": "tsc -b && node scripts/gen-perf-project.mjs fixtures/perf-project"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^24.0.0",
     "eslint": "^10.13.0",
-    "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
+    "globals": "^17.13.0",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vitest": "^5.0.5"
   }

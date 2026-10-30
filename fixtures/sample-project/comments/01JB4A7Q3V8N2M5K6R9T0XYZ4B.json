@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "01JB4A7Q3V8N2M5K6R9T0XYZ4B",
+  "project": "starnest/hoc-lai-o-to",
+  "frame": "S07",
+  "frameVersion": "891854d06669",
+  "anchor": {
+    "node": "S07.next",
+    "offset": {
+      "x": 0.62,
+      "y": 0.4
+    },
+    "framePoint": {
+      "x": 255,
+      "y": 842
+    },
+    "textQuote": "Câu tiếp"
+  },
+  "status": "fixed",
+  "createdBy": {
+    "kind": "human",
+    "name": "Hải"
+  },
+  "createdAt": "2026-10-29T10:12:00+07:00",
+  "messages": [
+    {
+      "id": "01JB4A7Q3V8N2M5K6R9T0XYZ4C",
+      "author": {
+        "kind": "human",
+        "name": "Hải"
+      },
+      "body": "Nút này nên ghi rõ \"Câu 13\" để biết đang đi đâu",
+      "at": "2026-10-29T10:12:00+07:00"
+    },
+    {
+      "id": "01JB4A7Q3V8N2M5K6R9T0XYZ4D",
+      "author": {
+        "kind": "agent",
+        "name": "designer-theory"
+      },
+      "body": "Đã đổi thành \"Câu 13\", giữ nút full chiều ngang",
+      "at": "2026-10-29T10:20:00+07:00"
+    }
+  ],
+  "resolution": {
+    "status": "fixed",
+    "by": {
+      "kind": "agent",
+      "name": "designer-theory"
+    },
+    "at": "2026-10-29T10:20:00+07:00",
+    "frameVersion": "891854d06669"
+  }
+}

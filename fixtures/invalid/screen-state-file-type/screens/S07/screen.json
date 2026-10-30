@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "code": "S07",
+  "name": "Làm bài thi",
+  "section": "theory",
+  "device": "android-medium",
+  "status": "draft",
+  "states": [
+    {
+      "id": "het-gio",
+      "name": "Hết giờ",
+      "file": "het-gio.html"
+    },
+    {
+      "id": "mat-mang",
+      "name": "Mất mạng khi nộp",
+      "file": 123
+    }
+  ],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

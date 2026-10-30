@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { pickLanAddress } from '../src/lan/lan-address';
+import { pickLanAddress } from '../src/lan/lan-address.js';
 
 const v4 = (address: string, internal = false): NetworkInterfaceInfo => ({
   address,

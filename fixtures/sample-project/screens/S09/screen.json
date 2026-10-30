@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "code": "S09",
+  "name": "Sa hình",
+  "section": "practical",
+  "device": "android-medium",
+  "purpose": "Xem danh sách bài sa hình",
+  "primaryAction": "Chọn một bài",
+  "status": "draft",
+  "owner": "designer-onboarding",
+  "order": 90,
+  "states": [],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

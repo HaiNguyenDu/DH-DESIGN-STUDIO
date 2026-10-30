@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { sendNotFound } from './lan-access';
+import { sendNotFound } from './lan-access.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "code": "S05",
+  "name": "Câu hỏi",
+  "section": "theory",
+  "device": "android-medium",
+  "purpose": "Trả lời một câu hỏi ôn tập và xem đáp án",
+  "primaryAction": "Chọn đáp án, rồi Câu tiếp",
+  "status": "draft",
+  "owner": "designer-theory",
+  "order": 50,
+  "states": [
+    {
+      "id": "dung",
+      "name": "Trả lời đúng",
+      "file": "dung.html"
+    },
+    {
+      "id": "sai",
+      "name": "Trả lời sai",
+      "file": "sai.html"
+    }
+  ],
+  "viewport": {
+    "scroll": false
+  },
+  "waivers": [],
+  "updatedAt": "2026-10-29T09:00:00+07:00"
+}

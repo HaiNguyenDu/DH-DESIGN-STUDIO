@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "flows": [
+    {
+      "id": "onboarding",
+      "name": "Làm quen và chọn hạng bằng",
+      "start": "S01",
+      "description": "Từ màn chào tới trang chủ"
+    },
+    {
+      "id": "mock-exam",
+      "name": "Thi thử một đề",
+      "start": "S06",
+      "description": "Từ trang Lý thuyết tới kết quả và ôn câu sai"
+    }
+  ]
+}

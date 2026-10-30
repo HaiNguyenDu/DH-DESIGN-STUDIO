@@ -1,7 +1,7 @@
 import { Wifi } from 'lucide-react';
 import { useId } from 'react';
-import { vi } from '../i18n/vi';
-import { formatHm, formatHms } from './useLanSession';
+import { vi } from '../i18n/vi.js';
+import { formatHm, formatHms } from './useLanSession.js';
 
 interface LanIndicatorProps {
   remaining: number;

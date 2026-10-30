@@ -4,9 +4,11 @@ import type { IncomingHttpHeaders } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAppServer } from '../src/app-server';
-import type { AppServer, AppServerOptions } from '../src/app-server';
-import type { LanTimer } from '../src/lan/lan-server';
+import type { LanOptions } from '../src/lan/lan-app.js';
+import type { LanTimer } from '../src/lan/lan-server.js';
+import { startServer } from '../src/main.js';
+import type { RunningServer } from '../src/main.js';
+import { FakeRenderer } from './harness.js';
 
 export const FIXTURE_HOME = fileURLToPath(new URL('../../../fixtures/lan-sample', import.meta.url));
 export const WS = 'starnest';
@@ -99,7 +101,7 @@ export async function makeHome(): Promise<string> {
 }
 
 export interface Harness {
-  server: AppServer;
+  server: RunningServer;
   home: string;
   local: string;
   clock: { now: number };
@@ -108,7 +110,7 @@ export interface Harness {
   close: () => Promise<void>;
 }
 
-export async function startHarness(overrides: Partial<AppServerOptions> = {}): Promise<Harness> {
+export async function startHarness(overrides: Partial<LanOptions> = {}): Promise<Harness> {
   const home = await makeHome();
   const webDist = path.join(home, 'web-dist');
   await mkdir(webDist, { recursive: true });
@@ -116,28 +118,32 @@ export async function startHarness(overrides: Partial<AppServerOptions> = {}): P
   const clock = { now: T0 };
   const timer = new FakeTimer();
   const logs: string[] = [];
-  const server = createAppServer({
+  const server = await startServer({
     home,
-    webDist,
-    localPort: 0,
-    lanHost: '127.0.0.1',
-    lanPort: 0,
-    lanFramePort: 0,
-    now: () => clock.now,
-    timer,
-    log: (line) => logs.push(line),
-    ...overrides,
+    port: 0,
+    framePort: 0,
+    logger: false,
+    core: { renderer: new FakeRenderer() },
+    lan: {
+      host: '127.0.0.1',
+      port: 0,
+      framePort: 0,
+      webDist,
+      now: () => clock.now,
+      timer,
+      log: (line) => logs.push(line),
+      ...overrides,
+    },
   });
-  const { origin } = await server.start();
   return {
     server,
     home,
-    local: origin,
+    local: `http://127.0.0.1:${server.port}`,
     clock,
     timer,
     logs,
     close: async () => {
-      await server.close();
+      await server.stop();
       await rm(home, { recursive: true, force: true });
     },
   };

@@ -1,13 +1,11 @@
 {
+  "schemaVersion": 1,
   "flows": [
     {
-      "id": "F1",
+      "id": "lam-quen",
       "name": "Làm quen bài học",
       "start": "S06",
-      "steps": [
-        { "from": "S06", "to": "S07" },
-        { "from": "S07", "to": "S08" }
-      ]
+      "description": "Từ danh sách bài học tới chi tiết bài học"
     }
   ]
 }

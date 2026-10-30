@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "themes": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "light",
+          "dark"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "fg": {
+              "type": "string",
+              "pattern": "^[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*$"
+            },
+            "bg": {
+              "type": "string",
+              "pattern": "^[^${}.][^{}.]*(?:\\.[^${}.][^{}.]*)*$"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "text",
+                "large-text",
+                "ui"
+              ]
+            },
+            "fgHex": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}(?:[0-9A-F]{2})?$"
+            },
+            "bgHex": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}(?:[0-9A-F]{2})?$"
+            },
+            "compositedBg": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}(?:[0-9A-F]{2})?$"
+            },
+            "compositedFg": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}(?:[0-9A-F]{2})?$"
+            },
+            "ratio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 21
+            },
+            "threshold": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "const": 4.5
+                },
+                {
+                  "type": "number",
+                  "const": 3
+                }
+              ]
+            },
+            "pass": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "fg",
+            "bg",
+            "kind",
+            "fgHex",
+            "bgHex",
+            "compositedBg",
+            "compositedFg",
+            "ratio",
+            "threshold",
+            "pass"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "themes"
+  ],
+  "additionalProperties": false
+}

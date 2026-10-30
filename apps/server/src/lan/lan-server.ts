@@ -2,12 +2,13 @@ import http from 'node:http';
 import type { RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
-import { appCsp, FRAME_CSP, redactUrl } from '../common/security';
-import { pickLanAddress } from './lan-address';
-import type { NetworkInterfaces } from './lan-address';
-import { createLanHttpServer } from './lan-access';
-import { createFrameListener, NAV_SCRIPT_PATH } from './lan-frames';
-import type { Clock, LanSession, LanSessionStore } from './lan-session';
+import { RUNTIME_ROUTE } from '@studio/frame-runtime';
+import { appCsp, FRAME_CSP, redactUrl } from '../common/security.js';
+import { pickLanAddress } from './lan-address.js';
+import type { NetworkInterfaces } from './lan-address.js';
+import { createLanHttpServer } from './lan-access.js';
+import { createFrameListener } from './lan-frames.js';
+import type { Clock, LanSession, LanSessionStore } from './lan-session.js';
 
 export interface LanTimer {
   setTimeout(fn: () => void, ms: number): unknown;
@@ -91,14 +92,16 @@ export class LanServer {
     this.log = options.log ?? (() => {});
   }
 
+  get home(): string {
+    return this.options.home;
+  }
+
   /** Opens the app and frame listeners on lanHost and issues a new session (revoking the old one). */
   async enable(workspace: string, project: string): Promise<LanStatus> {
     const host =
       this.options.host ?? pickLanAddress((this.options.networkInterfaces ?? os.networkInterfaces)());
-    if (!host) throw new LanServerError('LAN_NO_NETWORK', 'Không tìm thấy địa chỉ IPv4 trên mạng LAN');
-    if (WILDCARD_HOSTS.has(host)) {
-      throw new LanServerError('LAN_NO_NETWORK', `Từ chối bind địa chỉ "${host}"`);
-    }
+    if (!host) throw this.fail('Không tìm thấy địa chỉ IPv4 trên mạng LAN');
+    if (WILDCARD_HOSTS.has(host)) throw this.fail(`Từ chối bind địa chỉ "${host}"`);
 
     await this.stopListeners();
     const { sessions, now } = this.options;
@@ -117,7 +120,7 @@ export class LanServer {
     const frame = createLanHttpServer({
       csp: () => FRAME_CSP,
       handle: createFrameListener({ home: this.options.home, sessions }),
-      isRoute: (pathname) => pathname === NAV_SCRIPT_PATH || pathname.startsWith('/__lan/'),
+      isRoute: (pathname) => pathname === RUNTIME_ROUTE || pathname.startsWith('/__lan/'),
       onResponse: (req, res) =>
         res.on('finish', () =>
           this.log(`[lan:frame] ${req.method} ${redactUrl(req.url ?? '')} ${res.statusCode}`),
@@ -138,7 +141,7 @@ export class LanServer {
     } catch (error) {
       await Promise.all([close(app), close(frame)]);
       sessions.revoke();
-      throw new LanServerError('LAN_NO_NETWORK', `Không mở được listener LAN: ${String(error)}`);
+      throw this.fail(`Không mở được listener LAN: ${String(error)}`);
     }
 
     this.timerHandle = this.timer.setTimeout(
@@ -166,6 +169,11 @@ export class LanServer {
       return null;
     }
     return { session, url: this.urlFor(session) };
+  }
+
+  private fail(message: string): LanServerError {
+    this.log(`[lan] ${message}`);
+    return new LanServerError('LAN_NO_NETWORK', message);
   }
 
   private urlFor(session: LanSession): string {

@@ -1,0 +1,26 @@
+{
+  "name": "@studio/frame-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Script ch\u00e8n v\u00e0o m\u1ecdi frame khi hi\u1ec3n th\u1ecb",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@studio/contract": "*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.64.1"
+  },
+  "scripts": {
+    "build": "esbuild src/runtime/main.ts --bundle --minify --format=iife --target=es2020 --outfile=dist/runtime.js"
+  }
+}
