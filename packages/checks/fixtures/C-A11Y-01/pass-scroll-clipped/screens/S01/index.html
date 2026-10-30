@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S01 · Mẫu</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+  <style>
+.sample-long { height: 760px; }
+.sample-bar { height: 64px; flex: none; background-color: var(--color-text-secondary); }
+  </style>
+</head>
+<body>
+  <main class="frame" data-node="S01" data-role="Frame">
+    <div class="c-status-bar" data-node="S01.statusBar" data-role="System/StatusBar"></div>
+    <section class="scroll" data-node="S01.body">
+      <div class="c-page" data-node="S01.content">
+        <div class="sample-long" data-node="S01.spacer"></div>
+        <p class="t-body c-muted" data-node="S01.note">Dòng chữ này nằm ngang mép dưới vùng cuộn, phần dưới bị thanh đáy che và chỉ thấy khi cuộn tiếp.</p>
+      </div>
+    </section>
+    <div class="sample-bar" data-node="S01.bar"></div>
+    <div class="c-gesture-bar" data-node="S01.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

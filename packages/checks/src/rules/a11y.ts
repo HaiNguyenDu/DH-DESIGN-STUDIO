@@ -29,8 +29,9 @@ interface Contrast {
 async function measure(page: Page, ctx: CheckContext, probe: TextProbe): Promise<Contrast | undefined> {
   const fg = foregroundOf(probe);
   if (!fg) return undefined;
-  if (probe.underlay) {
-    const backdrops = (await hiddenTextShot(page, ctx)).colorsIn(probe.boxes, 1);
+  // Pixels outside the clip belong to whatever covers the scrolled-away part, not to this text.
+  if (probe.underlay && probe.clip) {
+    const backdrops = (await hiddenTextShot(page, ctx)).colorsIn(probe.boxes, 1, probe.clip);
     const ratio = worstContrast(fg, backdrops);
     if (ratio !== undefined) return { ratio, method: 'pixels', background: backdrops.length === 1 ? rgbHex(backdrops[0] ?? [0, 0, 0]) : `${backdrops.length} màu nền` };
   }
@@ -87,8 +88,8 @@ export const a11yRules: CheckRule[] = [
       for (const control of controls) {
         // Ranh giới của control: viền nếu có, không thì màu nền của chính nó. Không có cả hai thì không có gì để đo.
         const edge = control.border === null ? (control.filled ? flatBackdrop(control.layers) : undefined) : parseComputedColor(control.border);
-        if (!edge) continue;
-        const ratio = worstContrast(edge, shot.ringColors(control.box, 1, 2));
+        if (!edge || !control.clip) continue;
+        const ratio = worstContrast(edge, shot.ringColors(control.box, 1, 2, control.clip));
         if (ratio === undefined || ratio >= 3) continue;
         findings.push({
           ...at(control),

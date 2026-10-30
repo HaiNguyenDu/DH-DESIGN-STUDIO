@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi" data-device="android-medium" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=412">
+  <title>S01 · Mẫu</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+  <style>
+.sample-long { height: 760px; }
+.sample-bar { height: 64px; flex: none; background-color: var(--color-border-strong); }
+  </style>
+</head>
+<body>
+  <main class="frame" data-node="S01" data-role="Frame">
+    <div class="c-status-bar" data-node="S01.statusBar" data-role="System/StatusBar"></div>
+    <section class="scroll" data-node="S01.body">
+      <div class="c-page" data-node="S01.content">
+        <div class="sample-long" data-node="S01.spacer"></div>
+        <button class="c-button c-button--ghost t-title-sm" data-node="S01.more" data-role="Button/Secondary" data-nav="S02">Xem thêm</button>
+      </div>
+    </section>
+    <div class="sample-bar" data-node="S01.bar"></div>
+    <div class="c-gesture-bar" data-node="S01.gestureBar" data-role="System/GestureBar"></div>
+  </main>
+</body>
+</html>

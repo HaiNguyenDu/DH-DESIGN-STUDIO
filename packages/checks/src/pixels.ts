@@ -50,6 +50,13 @@ export class FrameShot {
     };
   }
 
+  /** Narrows a pixel box to `clip` (CSS px) when given. */
+  #within(box: { left: number; top: number; right: number; bottom: number }, clip: Rect | undefined) {
+    if (!clip) return box;
+    const limit = this.#pixelBox(clip, 0);
+    return { left: Math.max(box.left, limit.left), top: Math.max(box.top, limit.top), right: Math.min(box.right, limit.right), bottom: Math.min(box.bottom, limit.bottom) };
+  }
+
   #at(x: number, y: number): Rgb {
     const index = (y * this.#png.width + x) * 4;
     const data = this.#png.data;
@@ -71,11 +78,14 @@ export class FrameShot {
     return { matched, total: this.#png.width * this.#png.height };
   }
 
-  /** Mọi màu khác nhau trong các hộp (đã co `inset` px mỗi cạnh). Rỗng nếu hộp nằm ngoài ảnh. */
-  colorsIn(rects: readonly Rect[], inset: number): Rgb[] {
+  /**
+   * Mọi màu khác nhau trong các hộp (đã co `inset` px mỗi cạnh). Rỗng nếu hộp nằm ngoài ảnh.
+   * With `clip`, only pixels inside it are sampled.
+   */
+  colorsIn(rects: readonly Rect[], inset: number, clip?: Rect): Rgb[] {
     const seen = new Map<number, Rgb>();
     for (const rect of rects) {
-      const { left, top, right, bottom } = this.#pixelBox(rect, inset);
+      const { left, top, right, bottom } = this.#within(this.#pixelBox(rect, inset), clip);
       for (let y = top; y < bottom; y += 1) {
         for (let x = left; x < right; x += 1) {
           const color = this.#at(x, y);
@@ -86,11 +96,14 @@ export class FrameShot {
     return [...seen.values()];
   }
 
-  /** Mọi màu khác nhau ở vòng từ `inner` tới `outer` px bên ngoài hộp (hộp mở rộng `inner - 1` px vẫn bị loại). */
-  ringColors(rect: Rect, inner: number, outer: number): Rgb[] {
+  /**
+   * Mọi màu khác nhau ở vòng từ `inner` tới `outer` px bên ngoài hộp (hộp mở rộng `inner - 1` px vẫn bị loại).
+   * With `clip`, only pixels inside it are sampled.
+   */
+  ringColors(rect: Rect, inner: number, outer: number, clip?: Rect): Rgb[] {
     const grow = (by: number): Rect => ({ x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 });
     const hole = this.#pixelBox(grow(inner - 1), 0, true);
-    const box = this.#pixelBox(grow(outer), 0);
+    const box = this.#within(this.#pixelBox(grow(outer), 0), clip);
     const seen = new Map<number, Rgb>();
     for (let y = box.top; y < box.bottom; y += 1) {
       for (let x = box.left; x < box.right; x += 1) {

@@ -32,6 +32,8 @@ export interface TextProbe extends Located {
   inStatusBar: boolean;
   /** Icon trang trí (`aria-hidden="true"` ở chính nó hoặc tổ tiên). */
   decorative: boolean;
+  /** Area left visible by ancestors whose overflow is not visible (e.g. `.scroll`); `null` when the element is clipped away. */
+  clip: Rect | null;
 }
 
 export interface ControlProbe extends Located {
@@ -42,10 +44,14 @@ export interface ControlProbe extends Located {
   /** Control có nền của riêng nó. */
   filled: boolean;
   box: Rect;
+  /** Area left visible by ancestors whose overflow is not visible (e.g. `.scroll`); `null` when the element is clipped away. */
+  clip: Rect | null;
 }
 
 export interface TapProbe extends Located {
   box: Rect;
+  /** Area left visible by ancestors whose overflow is not visible (e.g. `.scroll`); `null` when the element is clipped away. */
+  clip: Rect | null;
   iconOnly: boolean;
   ariaLabel: string;
 }
@@ -90,6 +96,19 @@ export function textProbes(page: Page, ctx: CheckContext): Promise<TextProbe[]> 
         return value;
       };
       const hasBackground = (style: CSSStyleDeclaration) => style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent';
+      // Area left visible by ancestors whose overflow is not visible (e.g. `.scroll`); null when nothing is left.
+      const clipOf = (element: Element): R | null => {
+        const root = document.documentElement;
+        let [left, top, right, bottom] = [0, 0, root.scrollWidth, root.scrollHeight];
+        for (let current = element.parentElement; current; current = current.parentElement) {
+          const style = getComputedStyle(current);
+          if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+          const clip = current.getBoundingClientRect();
+          if (style.overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)];
+          if (style.overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+        }
+        return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+      };
 
       // Mọi phần tử vẽ được thứ gì đó (ảnh, nền): chữ chồng lên chúng thì không đo bằng computed style được.
       const painters: { element: Element; rect: R }[] = [];
@@ -125,6 +144,7 @@ export function textProbes(page: Page, ctx: CheckContext): Promise<TextProbe[]> 
           underlay,
           inStatusBar: element.closest('.c-status-bar, [data-role="System/StatusBar"]') !== null,
           decorative: element.closest('[aria-hidden="true"]') !== null,
+          clip: clipOf(element),
           located: { node: owner.getAttribute('data-node'), rect: box(owner.getBoundingClientRect()), selector: describe(element) },
         };
       };
@@ -151,7 +171,7 @@ export function textProbes(page: Page, ctx: CheckContext): Promise<TextProbe[]> 
       }
       return probes;
     });
-    return raw.map(({ located, boxes, ...probe }) => ({ ...probe, ...locate(located), boxes: boxes.map(roundRect) }));
+    return raw.map(({ located, boxes, clip, ...probe }) => ({ ...probe, ...locate(located), boxes: boxes.map(roundRect), clip: clip && roundRect(clip) }));
   });
 }
 
@@ -172,7 +192,20 @@ export function controlProbes(page: Page, ctx: CheckContext): Promise<ControlPro
         return value;
       };
       const isClear = (color: string) => color === 'rgba(0, 0, 0, 0)' || color === 'transparent';
-      const result: { located: { node: string | null; rect: R; selector: string }; border: string | null; layers: { bg: string; opacity: number }[]; filled: boolean; box: R }[] = [];
+      // Area left visible by ancestors whose overflow is not visible (e.g. `.scroll`); null when nothing is left.
+      const clipOf = (element: Element): R | null => {
+        const root = document.documentElement;
+        let [left, top, right, bottom] = [0, 0, root.scrollWidth, root.scrollHeight];
+        for (let current = element.parentElement; current; current = current.parentElement) {
+          const style = getComputedStyle(current);
+          if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+          const clip = current.getBoundingClientRect();
+          if (style.overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)];
+          if (style.overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+        }
+        return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+      };
+      const result: { located: { node: string | null; rect: R; selector: string }; border: string | null; layers: { bg: string; opacity: number }[]; filled: boolean; box: R; clip: R | null }[] = [];
       for (const element of document.body.querySelectorAll('button, input, select, textarea, [role="button"], [data-role]')) {
         const role = element.getAttribute('data-role');
         const native = element.matches('button, input, select, textarea, [role="button"]');
@@ -200,11 +233,12 @@ export function controlProbes(page: Page, ctx: CheckContext): Promise<ControlPro
           layers,
           filled: !isClear(style.backgroundColor),
           box: box(rect),
+          clip: clipOf(element),
         });
       }
       return result;
     }, CONTROL_ROLE.source);
-    return raw.map(({ located, box, ...probe }) => ({ ...probe, ...locate(located), box: roundRect(box) }));
+    return raw.map(({ located, box, clip, ...probe }) => ({ ...probe, ...locate(located), box: roundRect(box), clip: clip && roundRect(clip) }));
   });
 }
 
@@ -221,6 +255,19 @@ export function tapProbes(page: Page, ctx: CheckContext): Promise<TapProbe[]> {
         const rect = element.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0;
       });
+      // Area left visible by ancestors whose overflow is not visible (e.g. `.scroll`); null when nothing is left.
+      const clipOf = (element: Element): R | null => {
+        const root = document.documentElement;
+        let [left, top, right, bottom] = [0, 0, root.scrollWidth, root.scrollHeight];
+        for (let current = element.parentElement; current; current = current.parentElement) {
+          const style = getComputedStyle(current);
+          if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+          const clip = current.getBoundingClientRect();
+          if (style.overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)];
+          if (style.overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+        }
+        return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+      };
       return taps.map((element) => {
         const owner = element.closest('[data-node]') ?? element;
         let text = '';
@@ -231,12 +278,13 @@ export function tapProbes(page: Page, ctx: CheckContext): Promise<TapProbe[]> {
         return {
           located: { node: owner.getAttribute('data-node'), rect: box(owner.getBoundingClientRect()), selector: describe(element) },
           box: box(element.getBoundingClientRect()),
+          clip: clipOf(element),
           iconOnly: text.trim() === '' && element.querySelector('.icon') !== null,
           ariaLabel: (element.getAttribute('aria-label') ?? '').trim(),
         };
       });
     });
-    return raw.map(({ located, box, ...probe }) => ({ ...probe, ...locate(located), box: roundRect(box) }));
+    return raw.map(({ located, box, clip, ...probe }) => ({ ...probe, ...locate(located), box: roundRect(box), clip: clip && roundRect(clip) }));
   });
 }
 

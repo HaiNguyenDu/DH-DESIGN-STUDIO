@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { FrameId, FrameNodesSchema, type FrameNodes } from '@studio/contract';
 import type { Page } from 'playwright';
 import { collectNodeRects, nodeIdOf, roundRect } from '../dom.js';
-import { contains, overlaps } from '../geometry.js';
+import { contains, intersection, overlaps } from '../geometry.js';
 import type { CheckContext, CheckRule, RawFinding, Rect } from '../types.js';
 import { locate, tapProbes, type Located } from './probes.js';
 
@@ -245,12 +245,13 @@ export const layoutRules: CheckRule[] = [
     severity: 'block',
     colorDependent: false,
     async run(page, ctx) {
-      const taps = await tapProbes(page, ctx);
+      // Only the visible part of a target can be tapped: content scrolled under a bar outside `.scroll` is not an overlap.
+      const taps = (await tapProbes(page, ctx)).map((tap) => ({ ...tap, visible: tap.clip && intersection(tap.box, tap.clip) }));
       const findings: RawFinding[] = [];
       for (const [index, a] of taps.entries()) {
         for (const b of taps.slice(index + 1)) {
           // Ô bấm lồng trong ô bấm khác là cấu trúc bình thường, không phải chồng lấn.
-          if (!overlaps(a.box, b.box) || contains(a.box, b.box) || contains(b.box, a.box)) continue;
+          if (!a.visible || !b.visible || !overlaps(a.visible, b.visible) || contains(a.box, b.box) || contains(b.box, a.box)) continue;
           findings.push({
             ...at(a),
             measured: { with: b.node ?? b.selector, rect: { ...b.box } },
